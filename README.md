@@ -1,0 +1,85 @@
+# Hybrid Harness - a controlled multi-agent coding pipeline
+
+A learning project: a small, serial "harness" that turns a plain-language design document into a working,
+tested C# program, using a cloud planner, a local coding model and a human who approves each stage.
+It was built to learn how AI can be used safely in a controlled (bank-style) environment: every step is
+checked, logged and approved, and nothing happens in parallel.
+
+## The four parties
+
+| Party | Role |
+|---|---|
+| The user | writes the design document, approves the outline, starts every run, approves every file change |
+| Planner (cloud: Google Gemini; or a local model) | turns the design document into an outline, a timeline and one WORK ORDER per class; reviews the work orders |
+| Conductor (Windows laptop, this code) | the control centre: stores the plan in SQLite, sends one try at a time, counts tries, builds and tests on Windows, runs the finished program and checks its output and timing |
+| Worker (Linux machine with a GPU, "Pinky") | a small web service plus a local model in Ollama: writes the code for one work order, builds it and runs its unit tests, and reports back |
+
+## How a run works
+
+1. `ingest.py` - design document -> outline + timeline (the user approves it) -> one work order per class ->
+   automatic review -> steps in the database.
+2. `run_engine.py` - for each step: the worker writes the class, it is built and tested (xUnit) on the worker,
+   then again on Windows. Retry rule: 3 tries per round, 3 rounds; between rounds the planner gives advice in
+   words only (no code). Failures caused by the machinery (network, worker busy) are never counted as tries.
+3. The finished program runs once on Windows (after the user presses Enter); console lines and window
+   contents are checked against the timeline.
+
+## Controls
+
+- **Code and data are separate.** This repository holds code only. Database, logs, projects, backups and
+  private settings live in a `data` folder beside it, which git never sees; the conductor refuses to run if
+  its data folder is inside the code folder.
+- **Private settings stay private.** Network addresses are read from `data/private_settings.json`
+  (`{"pinky_hosts": ["<LAN address>", "<fallback address>"]}`), never written in the code. The API key is read
+  from the environment variable `GEMINI_API_KEY`.
+- **Change requests.** Every file change is requested, approved per file and recorded.
+- **Append-only change log.** `change_log_service.py` stores every change in a SQLite log that refuses UPDATE
+  and DELETE, with a SHA-256 fingerprint chain that `verify` checks.
+- **Self-checks.** Each part has a check script that runs in temporary folders with stand-ins for the
+  worker and the planner (no network, no key needed).
+
+## Layout
+
+```
+code/      this repository (conductor, checks, change log service)
+data/      not in the repository: conductor_control.db, logs/, DD/ (design documents), projects/,
+           backups/, private_settings.json
+```
+
+The worker's own code (Linux side) will be added to this repository later.
+
+## Requirements
+
+- Windows 10/11 with Python 3 (tested on 3.14) and the .NET 8 SDK
+- `google-genai` (Python package) for the Gemini planner; everything else is the standard library
+- A Linux machine with an NVIDIA GPU, Ollama and the worker service, reachable on the local network
+
+## Running the checks
+
+From the code folder (none of them need the worker or the planner):
+
+```
+python check_milestone1.py
+python check_milestone4.py
+python check_milestone5.py
+python check_milestone6.py
+python check_milestone7.py
+python check_milestone8.py
+python check_milestone9.py
+python check_work_order.py
+python check_local_planner.py
+python check_change_log.py
+python work_order.py
+```
+
+Each ends with `ALL n CHECKS PASSED` (work_order.py: `n passed, 0 failed`).
+
+## Status
+
+A working proof of concept: small Windows programs (console and WinForms) are planned, written, tested and
+run end to end, with the coder running locally (Qwen 3.6 in Ollama). Next: multi-level outlines, model
+profiles chosen by the conductor, and moving the planner from the cloud to the local machine.
+
+## License
+
+MIT - see `LICENSE`. Programs produced with the harness are not covered by this license.
