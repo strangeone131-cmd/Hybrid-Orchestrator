@@ -1,0 +1,14 @@
+# .gitignore for C:\AI\Harness\code (CR 39, 2026-12-01)
+# The repository is the code folder ONLY. The data folder (database, logs, projects, private settings)
+# sits beside it and is never seen by git. The lines below catch files that could appear INSIDE code\.
+
+# Python's own compiled files (made automatically when the code runs)
+__pycache__/
+*.pyc
+
+# Safety net: nothing private may ever enter the repository by accident
+*.db
+*.log
+.env
+*.key
+private_settings.json
