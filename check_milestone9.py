@@ -1,7 +1,7 @@
 r"""check_milestone9.py - self-check of MILESTONE 9 (the screen check, blame the right class, the window rules, the
 controls field, the timing check for lines that have a time), with a stand-in dotnet and a stand-in Pinky.
 
-VERSION 1.0.5  (harness -> orchestrator, CR 48; 1.0.4 help text for the new folder layout, CR 22; milestone 9 of the rebuild)
+VERSION 1.0.6  (internal names harness -> orchestrator, CR 49; 1.0.5 harness -> orchestrator, CR 48; 1.0.4 help text for the new folder layout, CR 22; milestone 9 of the rebuild)
 
 Runs on any computer in a temporary workspace (its own database and folders). Your real database, projects, dotnet
 and Pinky are NOT used. It borrows the stand-ins of check_milestone8.py (same folder). The real proof of the screen
@@ -30,6 +30,10 @@ What is checked
 
 CHANGELOG
 ---------
+1.0.6  2026-12-03  CR 49 (rename harness -> orchestrator, internal names):
+                   expects the new probe names (ORCHESTRATOR_LAYOUT_FILE, OrchestratorProbe) and "orchestrator" in the
+                   screen-check error message (windows_verify 1.4.3).
+                   No change in what the program does.
 1.0.5  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
                    text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
                    entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
@@ -187,10 +191,10 @@ def main() -> int:
     r = M8.v(M8.program(M8.GOOD_RUN), lines=M8.LINES, times=M8.TIMES, ctx=ctx_good)
     WV.PROBE_SOURCE = real_probe
     check("screen check did not work: INFRA_ERROR / VERIFY_ERROR (not counted)",
-          (r["status"], r["kind"]) == ("INFRA_ERROR", "VERIFY_ERROR") and "harness" in r["message"], r.get("message"))
+          (r["status"], r["kind"]) == ("INFRA_ERROR", "VERIFY_ERROR") and "orchestrator" in r["message"], r.get("message"))
     check("the real probe: module initializer, console watcher, field names, error mode, reserved env variable",
           all(x in WV.PROBE_SOURCE for x in ("[ModuleInitializer]", "Console.SetOut", "GetFields",
-                                            "UnhandledExceptionMode.ThrowException", "HARNESS_LAYOUT_FILE",
+                                            "UnhandledExceptionMode.ThrowException", "ORCHESTRATOR_LAYOUT_FILE",
                                             "TextFormatFlags.WordBreak", "FormClosing")))
 
     # =========================================================== 3. blame the right class
@@ -243,8 +247,8 @@ def main() -> int:
                  "   at System.Windows.Forms.Timer.OnTick(EventArgs e)\n   at W.Program.Main()"}
     check("crash_class: the first project class in the error report", RE.crash_class(crash["run_output"],
           ["HelloLogic", "HelloWindow", "Program"]) == "HelloWindow")
-    check("crash_class: harness probe and framework frames are not project classes", RE.crash_class(
-        "   at HarnessProbe.LayoutProbe.Snapshot(String l)\n   at System.Windows.Forms.Form.Close()", ["HelloWindow"]) == "")
+    check("crash_class: orchestrator probe and framework frames are not project classes", RE.crash_class(
+        "   at OrchestratorProbe.LayoutProbe.Snapshot(String l)\n   at System.Windows.Forms.Form.Close()", ["HelloWindow"]) == "")
     pid, ids = M8.new_project(db, "blame_crash", M8.winforms_steps())
     rec = M8.Recorder(windows_results=[ok_b, ok_b, crash])
     res, out = run_quiet(M8.engine(db, rec).run_project, pid)

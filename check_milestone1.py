@@ -1,6 +1,6 @@
 """check_milestone1.py - self-check for conductor_config.py and database_manager.py
 
-VERSION 1.0.2 (CR 38: Pinky addresses from the private settings file; 1.0.1 milestone 1)
+VERSION 1.0.3 (internal names harness -> orchestrator, CR 49; 1.0.2 CR 38: Pinky addresses from the private settings file; 1.0.1 milestone 1)
 
 What it does: runs about 60 small tests against the settings file and the database
 file. It works in a TEMPORARY folder that is deleted afterwards, so it never touches
@@ -13,6 +13,9 @@ At the end you get either "ALL n CHECKS PASSED" or a list of what failed.
 
 CHANGELOG
 ---------
+1.0.3  2026-12-03  CR 49 (rename harness -> orchestrator, internal names):
+                   uses ORCHESTRATOR_PRIVATE_SETTINGS (conductor_config 2.10.2).
+                   No change in what the program does.
 1.0.2  2026-12-01  CR 38: Pinky's addresses are private data (conductor_config 2.9.0 reads them from
                    data\\private_settings.json). This check no longer contains the real addresses: it writes a test
                    file with made-up example addresses (192.0.2.1, 198.51.100.1 - reserved for examples, they never
@@ -61,7 +64,7 @@ def main():
         # (1.0.2) made-up example addresses (reserved for documentation, they never exist) - never the real ones
         test_private = Path(tmp) / "private_settings_test.json"
         test_private.write_text(json.dumps({"pinky_hosts": ["192.0.2.1", "198.51.100.1"]}), encoding="utf-8")
-        os.environ["HARNESS_PRIVATE_SETTINGS"] = str(test_private)
+        os.environ["ORCHESTRATOR_PRIVATE_SETTINGS"] = str(test_private)
 
         # ------------------------------------------------------------------
         print("[1] Settings file")
@@ -72,7 +75,7 @@ def main():
         check("database sits in the workspace", cfg.DATABASE_PATH.parent == cfg.WORKSPACE_ROOT)
         check("Pinky: addresses read from the private settings file, in its order (LAN first, Tailscale second)",
               cfg.PINKY_HOSTS == ("192.0.2.1", "198.51.100.1") and cfg.PINKY_PORT == 5000)
-        check("private settings file = the one named by HARNESS_PRIVATE_SETTINGS",
+        check("private settings file = the one named by ORCHESTRATOR_PRIVATE_SETTINGS",
               cfg.PRIVATE_SETTINGS_PATH == test_private.resolve())
         expect_error("private settings: a missing file gives a plain error",
                      lambda: cfg.load_private_settings(Path(tmp) / "no_such_file.json"), RuntimeError, "is missing")

@@ -1,6 +1,6 @@
 r"""windows_verify.py - ZenBook Conductor: build and test a class on Windows before it is committed.
 
-VERSION 1.4.2  (harness -> orchestrator, CR 48; 1.4.1 help text for the new folder layout, CR 22; split into parts; 1.3.0 milestone 9: the screen check; 1.2.0 milestone 8; 1.0.0 milestone 5)
+VERSION 1.4.3  (internal names harness -> orchestrator, CR 49; 1.4.2 harness -> orchestrator, CR 48; 1.4.1 help text for the new folder layout, CR 22; split into parts; 1.3.0 milestone 9: the screen check; 1.2.0 milestone 8; 1.0.0 milestone 5)
 
 Pinky has already written, built and tested the class on Linux. Before the conductor commits it, this file does
 the same work again on the ZenBook, in a brand-new folder under  C:\AI\Orchestrator\data\verify\ :
@@ -53,6 +53,10 @@ WHERE THINGS ARE (1.4.0)
 
 CHANGELOG
 ---------
+1.4.3  2026-12-03  CR 49 (rename harness -> orchestrator, internal names):
+                   the screen-check error messages say "the orchestrator's problem" (was "the harness's"); the probe's new
+                   names come from wincheck/screen_check.py 1.0.1.
+                   No change in what the program does.
 1.4.2  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
                    text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
                    entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
@@ -132,7 +136,7 @@ if str(HERE) not in sys.path:
 
 import conductor_config as cfg
 
-VERIFY_VERSION = "1.4.2"
+VERIFY_VERSION = "1.4.3"
 
 # (1.4.0) the parts of the Windows check; every name is still offered here, so other files and the checks
 # see no change. verify() stays in THIS file: the self-checks put stand-ins into this file's names (DOTNET,
@@ -190,7 +194,7 @@ def verify(unit_type: str, filename: str, code: str, context_files: List[Dict[st
         _write(folder / PROJECT_FILE, make_csproj(entry, ui, namespace))
         for item in list(context_files) + [{"filename": filename, "code": code}]:
             if Path(_safe_rel(item["filename"])).name.lower() == PROBE_FILENAME.lower():
-                raise VerifyInfra("VERIFY_ERROR", f"{PROBE_FILENAME} is a name reserved for the harness's screen check.")
+                raise VerifyInfra("VERIFY_ERROR", f"{PROBE_FILENAME} is a name reserved for the orchestrator's screen check.")
             _write(folder / _safe_rel(item["filename"]), item["code"])
         probe_on = entry and ui == "winforms" and layout_check
         if probe_on:
@@ -303,13 +307,13 @@ def verify(unit_type: str, filename: str, code: str, context_files: List[Dict[st
                 parsed = parse_layout_file(_read_text(folder / LAYOUT_FILE))
                 res["layout_snapshots"] = len(parsed["snapshots"])
                 if not parsed["started"] or parsed["errors"]:
-                    raise VerifyInfra("VERIFY_ERROR", "The harness's screen check did not work in this run "
+                    raise VerifyInfra("VERIFY_ERROR", "The orchestrator's screen check did not work in this run "
                                       f"(started: {parsed['started']}; "
                                       f"{'; '.join(parsed['errors'][:3]) or 'no snapshots'}). "
-                                      "This is the harness's problem, not the code's.")
+                                      "This is the orchestrator's problem, not the code's.")
                 if run_lines and not parsed["snapshots"]:
                     raise VerifyInfra("VERIFY_ERROR", "The program wrote console lines, but the screen check recorded "
-                                      "no window snapshot. This is the harness's problem, not the code's.")
+                                      "no window snapshot. This is the orchestrator's problem, not the code's.")
                 layout = check_layout(parsed)
                 res["layout_problems"] = [p["text"] for p in layout]
                 res["layout_owners"] = sorted({p["form"] for p in layout})

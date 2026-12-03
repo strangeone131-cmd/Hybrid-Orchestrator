@@ -1,6 +1,6 @@
 r"""change_log_service.py - the CHANGE LOG: a silent service that turns drop files into permanent records.
 
-VERSION 1.2.1  (harness -> orchestrator, CR 48; 1.2.0 records folder renamed to Orchestrator_Records, CR 44; 1.1.0 new folder layout, CR 21; 1.0.0 2026-11-28, the user's design: Claude may only PLACE a log file; a service Claude cannot reach stores
+VERSION 1.2.2  (internal names harness -> orchestrator, CR 49; 1.2.1 harness -> orchestrator, CR 48; 1.2.0 records folder renamed to Orchestrator_Records, CR 44; 1.1.0 new folder layout, CR 21; 1.0.0 2026-11-28, the user's design: Claude may only PLACE a log file; a service Claude cannot reach stores
                 it permanently, so a record can never be changed or removed afterwards)
 
 How it works
@@ -49,6 +49,9 @@ Command line (from C:\AI\Orchestrator\code):
 
 CHANGELOG
 ---------
+1.2.2  2026-12-03  CR 49 (rename harness -> orchestrator, internal names):
+                   the internal name HARNESS_ROOT is now ORCHESTRATOR_ROOT (same folder, C:\AI\Orchestrator).
+                   No change in what the program does.
 1.2.1  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
                    text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
                    entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
@@ -76,7 +79,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-SERVICE_VERSION = "1.2.1"
+SERVICE_VERSION = "1.2.2"
 FORMAT = 1
 POLL_SECONDS = 30
 STABLE_SECONDS = 10           # a drop file must be this old (unchanged) before it is read: never a half-written file
@@ -85,11 +88,11 @@ LOCK_NAME = "service.lock"
 RECORDS_ERRORS = "service_errors.log"
 
 HERE = Path(__file__).resolve().parent                 # C:\AI\Orchestrator\code
-HARNESS_ROOT = HERE.parent                             # C:\AI\Orchestrator
-AI_ROOT = HARNESS_ROOT.parent                          # C:\AI
-DEFAULT_INBOX = HARNESS_ROOT / "data" / "logs" / "change_inbox"
+ORCHESTRATOR_ROOT = HERE.parent                        # C:\AI\Orchestrator
+AI_ROOT = ORCHESTRATOR_ROOT.parent                          # C:\AI
+DEFAULT_INBOX = ORCHESTRATOR_ROOT / "data" / "logs" / "change_inbox"
 DEFAULT_RECORDS = AI_ROOT / "Orchestrator_Records"     # outside the code/data folder, never connected to Claude
-DEFAULT_FLAG = HARNESS_ROOT / "data" / "logs" / "CHANGE_LOG_ERROR.txt"
+DEFAULT_FLAG = ORCHESTRATOR_ROOT / "data" / "logs" / "CHANGE_LOG_ERROR.txt"
 
 FIELDS = ("file", "machine", "requested", "oked", "changed")
 _NAME = re.compile(r"^CR(\d{4,5})_(\d{8})_(\d{4})(?:_\d{1,3})?\.json$")

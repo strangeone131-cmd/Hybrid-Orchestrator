@@ -1,6 +1,15 @@
 r"""wincheck/screen_check.py - part of the Windows check (windows_verify.py): the screen check (milestone 9): the conductor's own probe (C#), reading its file, the layout rules.
 
-VERSION 1.0.0  (2026-11-28: split out of windows_verify.py 1.3.1 word for word; no behaviour change)
+VERSION 1.0.1  (internal names harness -> orchestrator, CR 49; 1.0.0 2026-11-28: split out of windows_verify.py 1.3.1 word for word; no behaviour change)
+
+CHANGELOG
+---------
+1.0.1  2026-12-03  CR 49 (rename harness -> orchestrator, internal names):
+                   the probe file is now OrchestratorLayoutProbe.cs (namespace OrchestratorProbe) and is switched on by
+                   the environment variable ORCHESTRATOR_LAYOUT_FILE (were HarnessLayoutProbe.cs, HarnessProbe and
+                   HARNESS_LAYOUT_FILE).
+                   No change in what the program does.
+1.0.0  2026-11-28  split out (see the VERSION line).
 """
 
 import os
@@ -21,15 +30,15 @@ import conductor_config as cfg
 # ======================================================================================
 # the screen check (1.3.0, milestone 9): the conductor's own probe in the window program's check build
 # ======================================================================================
-PROBE_FILENAME = "HarnessLayoutProbe.cs"       # reserved name: never a project file
+PROBE_FILENAME = "OrchestratorLayoutProbe.cs"  # reserved name: never a project file
 LAYOUT_FILE = "layout_snapshots.txt"           # written by the probe inside the verify folder
-LAYOUT_ENV = "HARNESS_LAYOUT_FILE"
+LAYOUT_ENV = "ORCHESTRATOR_LAYOUT_FILE"
 LAYOUT_MAX_PROBLEMS = 12                       # problems listed in the feedback (all are kept in the record)
 TEXT_CONTROL_TYPES = ("Label", "LinkLabel")    # controls whose text room is checked (others: position only)
 
-PROBE_SOURCE = r'''// HarnessLayoutProbe.cs - written by the CONDUCTOR's Windows check (windows_verify.py 1.3.0, milestone 9).
+PROBE_SOURCE = r'''// OrchestratorLayoutProbe.cs - written by the CONDUCTOR's Windows check (windows_verify.py 1.3.0, milestone 9).
 // It is NOT part of the project and is never sent to Pinky. It is added only to the Windows check build of a
-// window program, and it does nothing unless the check run sets the environment variable HARNESS_LAYOUT_FILE.
+// window program, and it does nothing unless the check run sets the environment variable ORCHESTRATOR_LAYOUT_FILE.
 // When it is set: every line the program writes to the console is passed on unchanged, and right after each line
 // (and once more when a window closes) every control of every open window is written to that file: name, type,
 // position, size, visible, the room its text needs, and its text. The conductor checks the file afterwards.
@@ -44,7 +53,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Windows.Forms;
 
-namespace HarnessProbe
+namespace OrchestratorProbe
 {
     internal static class LayoutProbe
     {
@@ -55,7 +64,7 @@ namespace HarnessProbe
         [ModuleInitializer]
         internal static void Start()
         {
-            _file = Environment.GetEnvironmentVariable("HARNESS_LAYOUT_FILE");
+            _file = Environment.GetEnvironmentVariable("ORCHESTRATOR_LAYOUT_FILE");
             if (string.IsNullOrEmpty(_file)) { _file = null; return; }
             try
             {

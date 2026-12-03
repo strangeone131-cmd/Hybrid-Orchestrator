@@ -1,6 +1,14 @@
 r"""wincheck/samples.py - part of the Windows check (windows_verify.py): the known programs the two preflights build and run.
 
-VERSION 1.0.0  (2026-11-28: split out of windows_verify.py 1.3.1 word for word; no behaviour change)
+VERSION 1.0.1  (internal names harness -> orchestrator, CR 49; 1.0.0 2026-11-28: split out of windows_verify.py 1.3.1 word for word; no behaviour change)
+
+CHANGELOG
+---------
+1.0.1  2026-12-03  CR 49 (rename harness -> orchestrator, internal names):
+                   the three preflight windows are titled "Orchestrator preflight ..." (was "Harness preflight"). Only the
+                   title bar text; the layout check does not look at it.
+                   No change in what the program does.
+1.0.0  2026-11-28  split out (see the VERSION line).
 """
 
 import os
@@ -78,7 +86,7 @@ public class LineWindow : System.Windows.Forms.Form
     public LineWindow(LineLogic logic)
     {
         _logic = logic;
-        Text = "Harness preflight (closes by itself)";
+        Text = "Orchestrator preflight (closes by itself)";
         Width = 400;
         Height = 560;
         _timer.Interval = INTERVAL_MS;
@@ -142,7 +150,7 @@ public class BadWindow : System.Windows.Forms.Form
 
     public BadWindow()
     {
-        Text = "Harness preflight: BAD layout on purpose (closes by itself)";
+        Text = "Orchestrator preflight: BAD layout on purpose (closes by itself)";
         ClientSize = new System.Drawing.Size(400, 200);
         longLabel.Text = "This text is far too long for a label of the default size";
         longLabel.Location = new System.Drawing.Point(10, 10);
@@ -183,7 +191,7 @@ public class CrashWindow : System.Windows.Forms.Form
 
     public CrashWindow()
     {
-        Text = "Harness preflight: crashes on purpose";
+        Text = "Orchestrator preflight: crashes on purpose";
         _timer.Interval = 500;
         Shown += (s, e) => { System.Console.WriteLine("WINDOW OPENED"); _timer.Start(); };
         _timer.Tick += OnTick;

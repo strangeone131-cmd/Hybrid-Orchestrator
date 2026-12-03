@@ -1,6 +1,6 @@
 r"""run_log.py - ZenBook Conductor: every check and job writes a dated log file (what you see on screen, saved).
 
-VERSION 1.3.1  (harness -> orchestrator, CR 48; 1.3.0 2026-11-26, the user's request: "when I run these jobs they update a file with date and time,
+VERSION 1.3.2  (internal names harness -> orchestrator, CR 49; 1.3.1 harness -> orchestrator, CR 48; 1.3.0 2026-11-26, the user's request: "when I run these jobs they update a file with date and time,
                 and Claude can read it as needed"; 1.1.0 colours on screen; 1.2.0 change log watch;
                 1.3.0 new folder layout, CR 21)
 
@@ -36,10 +36,14 @@ Change log watch (1.2.0, the user's decision 2026-11-28): every run first looks 
   * the service's flag file C:\AI\Orchestrator\data\logs\CHANGE_LOG_ERROR.txt exists (it lists each problem; delete it
     once you have read it).
 Nothing is printed when all is well. This check does not depend on Claude: it runs on your screen, in your orchestrator.
-The folders can be changed with the environment variables HARNESS_CHANGE_INBOX and HARNESS_CHANGE_FLAG.
+The folders can be changed with the environment variables ORCHESTRATOR_CHANGE_INBOX and ORCHESTRATOR_CHANGE_FLAG.
 
 CHANGELOG
 ---------
+1.3.2  2026-12-03  CR 49 (rename harness -> orchestrator, internal names):
+                   the environment variables that can move the change-log folders are now ORCHESTRATOR_CHANGE_INBOX and
+                   ORCHESTRATOR_CHANGE_FLAG (were HARNESS_...). Nobody sets them today; the defaults are unchanged.
+                   No change in what the program does.
 1.3.1  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
                    text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
                    entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
@@ -64,13 +68,13 @@ import traceback
 from pathlib import Path
 from typing import Callable, List, Optional
 
-RUN_LOG_VERSION = "1.3.1"
+RUN_LOG_VERSION = "1.3.2"
 _DATA_DIR = Path(__file__).resolve().parent.parent / "data"   # C:\AI\Orchestrator\data (beside the code folder)
 LOG_DIR = _DATA_DIR / "logs"
 HISTORY_FILE = "run_history.log"
 KEEP_PER_SCRIPT = 50
-CHANGE_INBOX = Path(os.environ.get("HARNESS_CHANGE_INBOX", str(_DATA_DIR / "logs" / "change_inbox")))
-CHANGE_FLAG = Path(os.environ.get("HARNESS_CHANGE_FLAG", str(_DATA_DIR / "logs" / "CHANGE_LOG_ERROR.txt")))
+CHANGE_INBOX = Path(os.environ.get("ORCHESTRATOR_CHANGE_INBOX", str(_DATA_DIR / "logs" / "change_inbox")))
+CHANGE_FLAG = Path(os.environ.get("ORCHESTRATOR_CHANGE_FLAG", str(_DATA_DIR / "logs" / "CHANGE_LOG_ERROR.txt")))
 CHANGE_STALE_SECONDS = 120
 RESULT_MARKERS = ("CHECKS PASSED", "CHECKS FAILED", "self-check:", "[STOP]", "DONE:", "[DONE]", "[HALTED]")
 

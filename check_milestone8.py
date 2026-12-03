@@ -1,6 +1,6 @@
 r"""check_milestone8.py - self-check of WINDOW PROGRAMS (milestone 8), using a stand-in dotnet and a stand-in Pinky.
 
-VERSION 1.1.3  (harness -> orchestrator, CR 48; 1.1.2 help text for the new folder layout, CR 22; milestone 8 of the rebuild; 1.1.1 for milestone 9)
+VERSION 1.1.4  (internal names harness -> orchestrator, CR 49; 1.1.3 harness -> orchestrator, CR 48; 1.1.2 help text for the new folder layout, CR 22; milestone 8 of the rebuild; 1.1.1 for milestone 9)
 
 Runs on any computer in a temporary workspace (its own database and folders). Your real database, projects, dotnet
 and Pinky are NOT used. The real proofs on the machines are:
@@ -31,6 +31,9 @@ What is checked
 
 CHANGELOG
 ---------
+1.1.4  2026-12-03  CR 49 (rename harness -> orchestrator, internal names):
+                   the stand-in dotnet reads ORCHESTRATOR_LAYOUT_FILE (wincheck/screen_check 1.0.1).
+                   No change in what the program does.
 1.1.3  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
                    text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
                    entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
@@ -119,7 +122,7 @@ if args and args[0].endswith(".dll"):
     # (1.1.1) the orchestrator's screen check: like the real probe, write one snapshot after each console line, but
     # only when the probe was really compiled in and the run switched it on. Controls come from lines
     #   // CONTROL <form> <name> <type> <parent> <x> <y> <w> <h> <visible> <needW> <needH> <text...>
-    layout = os.environ.get("HARNESS_LAYOUT_FILE") if "class LayoutProbe" in code else None
+    layout = os.environ.get("ORCHESTRATOR_LAYOUT_FILE") if "class LayoutProbe" in code else None
     if layout:
         open(layout, "w", encoding="utf-8").write("PROBE\t1\n")
     controls = re.findall(r"//[ \t]*CONTROL[ \t]+(.*)", code)

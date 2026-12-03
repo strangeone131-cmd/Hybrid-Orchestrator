@@ -1,6 +1,6 @@
 r"""conductor_config.py - ZenBook Conductor: the ONE place for settings.
 
-VERSION 2.10.1  (harness -> orchestrator, CR 48; 2.10.0 model check before a run, CR 45; 2.9.0 Pinky addresses moved to the data folder, CR 38; 2.8.0 new folder layout, CR 21; 2.7.0 local planner door, CR 17; 2.6.0 milestone 9; 2.5.0 milestone 8; 2.3.0 real Gemini limits;
+VERSION 2.10.2  (internal names harness -> orchestrator, CR 49; 2.10.1 harness -> orchestrator, CR 48; 2.10.0 model check before a run, CR 45; 2.9.0 Pinky addresses moved to the data folder, CR 38; 2.8.0 new folder layout, CR 21; 2.7.0 local planner door, CR 17; 2.6.0 milestone 9; 2.5.0 milestone 8; 2.3.0 real Gemini limits;
                 2.0.0 milestone 1)
 
 Every other conductor file reads its settings from here. Nothing else should
@@ -8,6 +8,10 @@ hard-code an address, a folder, a timeout or a retry limit.
 
 CHANGELOG
 ---------
+2.10.2  2026-12-03  CR 49 (rename harness -> orchestrator, internal names):
+                    the environment variable for another private settings file is now ORCHESTRATOR_PRIVATE_SETTINGS
+                    (was HARNESS_PRIVATE_SETTINGS; only the checks set it).
+                    No change in what the program does.
 2.10.1  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
                     text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
                     entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
@@ -117,7 +121,7 @@ import os
 import json
 from pathlib import Path
 
-CONFIG_VERSION = "2.10.1"
+CONFIG_VERSION = "2.10.2"
 
 # ==============================================================================
 # 1. WORKSPACE & FILE SYSTEM PATHS
@@ -180,11 +184,11 @@ def ensure_directories_exist(verbose: bool = False) -> list:
 # ==============================================================================
 # 2. PINKY: NETWORK ADDRESSES & TIMEOUTS
 # The addresses are PRIVATE DATA (2.9.0, CR 38): they live in the data folder, file private_settings.json, never
-# in the code (the code goes to a public GitHub repository). HARNESS_PRIVATE_SETTINGS points to another file (the
+# in the code (the code goes to a public GitHub repository). ORCHESTRATOR_PRIVATE_SETTINGS points to another file (the
 # checks use it for made-up test addresses). The conductor tries the hosts in the file's order and uses the first
 # that answers.
 # ==============================================================================
-_ENV_PRIVATE = os.getenv("HARNESS_PRIVATE_SETTINGS", "").strip()
+_ENV_PRIVATE = os.getenv("ORCHESTRATOR_PRIVATE_SETTINGS", "").strip()
 PRIVATE_SETTINGS_PATH = (Path(_ENV_PRIVATE) if _ENV_PRIVATE
                          else CODE_ROOT.parent / "data" / "private_settings.json").resolve()
 
