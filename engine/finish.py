@@ -1,10 +1,14 @@
 r"""engine/finish.py - part of the run engine (run_engine.py): the end of a step: asking before a program runs, committing, the app folder.
 
-VERSION 1.1.0  (keys pressed earlier no longer answer the Enter question, CR 46; 1.0.0 2026-11-28: split out of
+VERSION 1.1.1  (harness -> orchestrator, CR 48; 1.1.0 keys pressed earlier no longer answer the Enter question, CR 46; 1.0.0 2026-11-28: split out of
                run_engine.py 1.6.0 word for word)
 
 CHANGELOG
 ---------
+1.1.1  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
+                   text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
+                   entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
+                   CR 49, texts sent to the models in CR 50. No change in what the program does.
 1.1.0  2026-12-03  CR 46 (the user's request): right before "Press Enter to run it now", any keys still waiting in
                    the keyboard buffer (e.g. an extra Enter pressed while the run was busy) are thrown away, so only
                    an Enter pressed AFTER the question can start the program (seen 2026-12-03 17:37: the question was
@@ -79,7 +83,7 @@ class FinishSteps:
         bat = "\r\n".join([
             "@echo off",
             f"rem run_program.bat - starts {project['project_name']} ({step['class_name']}), the program checked and",
-            f"rem committed by the harness on {datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}. Double-click it, or run it",
+            f"rem committed by the orchestrator on {datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}. Double-click it, or run it",
             "rem from a command prompt. The program's console lines are shown below while it runs.",
             'cd /d "%~dp0"',
             f"dotnet {dll}",

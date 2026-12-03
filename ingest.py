@@ -1,9 +1,9 @@
 r"""ingest.py - ZenBook Conductor: design document -> Gemini outline + timeline -> your approval -> one WORK ORDER
 per class -> automatic review -> steps.
 
-VERSION 1.5.1  (new folder layout, CR 21; 1.5.0 two doors: local planner + Gemini review, CR 17; 1.4.0 split into parts; 1.3.4 milestone 9)
+VERSION 1.5.2  (harness -> orchestrator, CR 48; 1.5.1 new folder layout, CR 21; 1.5.0 two doors: local planner + Gemini review, CR 17; 1.4.0 split into parts; 1.3.4 milestone 9)
 
-Usage (from C:\AI\Harness\code; a short name such as DD\hello_window.md is found in the data folder):
+Usage (from C:\AI\Orchestrator\code; a short name such as DD\hello_window.md is found in the data folder):
     python ingest.py DD\hello_window.md                      project name = the file name (hello_window)
     python ingest.py DD\hello_window.md --project hw2        choose the project name
     python ingest.py DD\hello_window.md --replace            ingest again into an existing project: its src and
@@ -61,6 +61,10 @@ WHERE THINGS ARE (1.4.0)
 
 CHANGELOG
 ---------
+1.5.2  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
+                   text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
+                   entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
+                   CR 49, texts sent to the models in CR 50. No change in what the program does.
 1.5.1  2026-11-29  the NEW FOLDER LAYOUT (CR 21; roadmap.md section 34): C:\AI\Harness\code + C:\AI\Harness\data.
                    From this version on all locations follow that layout; folder names in older entries describe the
                    layout of their time. A design document given by a short (relative) name
@@ -200,7 +204,7 @@ from planning.instructions import HARNESS_BRIEFING, OUTLINE_SYSTEM, WORK_ORDER_S
 from planning.checks import check_outline, _signature_problems, _is_constructor, _is_value_method, check_class_work_order  # noqa: F401,E501
 from planning.files import outline_markdown, outline_screen, _backup_folder  # noqa: F401,E501
 
-INGEST_VERSION = "1.5.1"
+INGEST_VERSION = "1.5.2"
 
 class Ingestion:
     def __init__(self, db: DatabaseManager, client: GeminiClient, ask: Callable[[str], str] = input,
@@ -541,7 +545,7 @@ class Ingestion:
                  f"{self.client.calls_sent}. Planning model used: {used}" + (f"  (switched: {switched})" if switched else ""))
         _say(f"Prompts folder: {prompts_dir}")
         if outline.get("app_kind") == "monogame":
-            _say("NOTE: this is a monogame program. The harness cannot build monogame programs yet; do not run it.")
+            _say("NOTE: this is a monogame program. The orchestrator cannot build monogame programs yet; do not run it.")
         else:
             _say(f"Next:  python run_engine.py --project {project_name}")
         return pid

@@ -1,8 +1,8 @@
 r"""try_all_models.py - test every Gemini text model your key can see, newest version first. (helper, ZenBook)
 
-VERSION 1.0.1  (help text for the new folder layout, CR 22)
+VERSION 1.0.2  (harness -> orchestrator, CR 48; 1.0.1 help text for the new folder layout, CR 22)
 
-Usage (from C:\AI\Harness\code):
+Usage (from C:\AI\Orchestrator\code):
     python try_all_models.py              list the models, sort them (highest version number first; inside one
                                           version: pro, then flash, then flash-lite, then the rest), and send ONE
                                           tiny test call to each. Calls are spaced 4.5 s apart (send to send).
@@ -13,6 +13,10 @@ The result table is printed and saved to  tools\model_survey.txt .
 
 CHANGELOG
 ---------
+1.0.2  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
+                   text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
+                   entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
+                   CR 49, texts sent to the models in CR 50. No change in what the program does.
 1.0.1  2026-11-29  text only (CR 22): the help text names the new folder layout C:\AI\Harness\code + C:\AI\Harness\data.
                    From this version on all locations follow that layout; folder names in older entries describe the
                    layout of their time. No change in what the program does.

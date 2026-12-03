@@ -1,6 +1,6 @@
 """test_generator.py - turns test cases (data) into an xUnit test file (C#). Runs on the ZenBook (conductor side).
 
-VERSION 1.0.1  (help text for the new folder layout, CR 22; milestone 3)
+VERSION 1.0.2  (harness -> orchestrator, CR 48; 1.0.1 help text for the new folder layout, CR 22; milestone 3)
 
 No AI and no guessing is involved: the same test cases always produce the same C# file. Gemini supplies the
 test cases as plain data (JSON); this file does the typing. Standard library only.
@@ -23,11 +23,15 @@ TEST CASE FORMAT  (one JSON object per case; a list of them is stored per class 
   {"$type": "int[]", "value": [1, 2, 3]}   {"$type": "List<string>", "value": ["a", "b"]}
   (An empty list MUST use the wrapped form, because C# cannot guess its type.)
 
-Command line (from C:\\AI\\Harness\\code):
+Command line (from C:\\AI\\Orchestrator\\code):
   python test_generator.py            prints the demo test file for the Greeter test cases and self-checks
 
 CHANGELOG
 ---------
+1.0.2  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
+                   text, comments and messages say "orchestrator" and the folder C:\\AI\\Orchestrator (CR 44). Older
+                   entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
+                   CR 49, texts sent to the models in CR 50. No change in what the program does.
 1.0.1  2026-11-29  text only (CR 22): the help text names the new folder layout C:\\AI\\Harness\\code + C:\\AI\\Harness\\data.
                    From this version on all locations follow that layout; folder names in older entries describe the
                    layout of their time. No change in what the program does.

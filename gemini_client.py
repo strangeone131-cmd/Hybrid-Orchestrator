@@ -1,6 +1,6 @@
 r"""gemini_client.py - ZenBook Conductor: the ONLY way the conductor talks to Gemini (Party 2).
 
-VERSION 1.3.1  (help text for the new folder layout, CR 22; per-model spacing; 1.1.0 was milestone 6)
+VERSION 1.3.2  (harness -> orchestrator, CR 48; 1.3.1 help text for the new folder layout, CR 22; per-model spacing; 1.1.0 was milestone 6)
 
 Rules built in
   * SPACING IS MEASURED SEND-TO-SEND, PER MODEL: a call is never sent less than the model's spacing
@@ -35,12 +35,16 @@ Failure kinds (GeminiError.kind):
   TRUNCATED        the reply hit the size limit and is cut off
   BAD_JSON         JSON was requested but the reply is not valid JSON
 
-Command line (from C:\AI\Harness\code):
+Command line (from C:\AI\Orchestrator\code):
     python gemini_client.py ping       two tiny calls: checks key, package, model and JSON replies, and shows the
                                        send-to-send spacing. Costs 2 of the 15 requests allowed per minute.
 
 CHANGELOG
 ---------
+1.3.2  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
+                   text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
+                   entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
+                   CR 49, texts sent to the models in CR 50. No change in what the program does.
 1.3.1  2026-11-29  text only (CR 22): the help text names the new folder layout C:\AI\Harness\code + C:\AI\Harness\data.
                    From this version on all locations follow that layout; folder names in older entries describe the
                    layout of their time. No change in what the program does.
@@ -72,7 +76,7 @@ if str(HERE) not in sys.path:
 
 import conductor_config as cfg
 
-CLIENT_VERSION = "1.3.1"
+CLIENT_VERSION = "1.3.2"
 RETRY_WAITS = (15.0, 30.0, 60.0)        # seconds before retry 1, 2, 3 (429 / 5xx / network only)
 REQUEST_TIMEOUT_S = float(getattr(cfg, "GEMINI_DEFAULT_TIMEOUT", 120.0))   # one Gemini call (default)
 

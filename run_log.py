@@ -1,14 +1,14 @@
 r"""run_log.py - ZenBook Conductor: every check and job writes a dated log file (what you see on screen, saved).
 
-VERSION 1.3.0  (2026-11-26, the user's request: "when I run these jobs they update a file with date and time,
+VERSION 1.3.1  (harness -> orchestrator, CR 48; 1.3.0 2026-11-26, the user's request: "when I run these jobs they update a file with date and time,
                 and Claude can read it as needed"; 1.1.0 colours on screen; 1.2.0 change log watch;
                 1.3.0 new folder layout, CR 21)
 
 Where the logs go (always the data folder beside the code folder, never in a check's temporary workspace):
-    C:\AI\Harness\data\logs\<script>_<YYYY-MM-DD_HHMMSS>.log   one file per run: a header (date, time, command),
+    C:\AI\Orchestrator\data\logs\<script>_<YYYY-MM-DD_HHMMSS>.log   one file per run: a header (date, time, command),
                                                             EVERYTHING printed on screen during the run (errors
                                                             included), and a footer (end time, seconds, exit code)
-    C:\AI\Harness\data\logs\run_history.log                    one line per run, newest at the bottom:
+    C:\AI\Orchestrator\data\logs\run_history.log               one line per run, newest at the bottom:
                                                             start time | script | exit code | seconds | result | log file
 
 The screen output is unchanged: the log is a copy, written as the run goes (so a log of a run that was stopped or
@@ -20,7 +20,7 @@ Used like this at the bottom of a script:
         import run_log
         sys.exit(run_log.run("check_milestone1", main))
 
-Command line (from C:\AI\Harness\code):
+Command line (from C:\AI\Orchestrator\code):
     python run_log.py            shows the last 15 lines of run_history.log
 
 Colours (1.1.0, the user's request 2026-11-28: he runs the scripts in the VS Code terminal): on SCREEN only, a line
@@ -30,16 +30,20 @@ A line marked [PASS] or [OK ] is never coloured (it may name a failure that was 
 text. Colours are off when the output is not a terminal, or when the environment variable NO_COLOR is set.
 
 Change log watch (1.2.0, the user's decision 2026-11-28): every run first looks at the change log service's folders
-(change_log_service.py in C:\AI\Harness\code). It prints a RED line when
-  * a drop file in C:\AI\Harness\data\logs\change_inbox\ is older than 2 minutes (the service should have stored it
+(change_log_service.py in C:\AI\Orchestrator\code). It prints a RED line when
+  * a drop file in C:\AI\Orchestrator\data\logs\change_inbox\ is older than 2 minutes (the service should have stored it
     within about 40 seconds: it is probably not running), or
-  * the service's flag file C:\AI\Harness\data\logs\CHANGE_LOG_ERROR.txt exists (it lists each problem; delete it
+  * the service's flag file C:\AI\Orchestrator\data\logs\CHANGE_LOG_ERROR.txt exists (it lists each problem; delete it
     once you have read it).
-Nothing is printed when all is well. This check does not depend on Claude: it runs on your screen, in your harness.
+Nothing is printed when all is well. This check does not depend on Claude: it runs on your screen, in your orchestrator.
 The folders can be changed with the environment variables HARNESS_CHANGE_INBOX and HARNESS_CHANGE_FLAG.
 
 CHANGELOG
 ---------
+1.3.1  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
+                   text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
+                   entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
+                   CR 49, texts sent to the models in CR 50. No change in what the program does.
 1.3.0  2026-11-29  the NEW FOLDER LAYOUT (CR 21; roadmap.md section 34): C:\AI\Harness\code + C:\AI\Harness\data.
                    From this version on all locations follow that layout; folder names in older entries describe the
                    layout of their time. logs\ is now the folder "data\logs" beside the code folder (code\..\data\logs),
@@ -60,8 +64,8 @@ import traceback
 from pathlib import Path
 from typing import Callable, List, Optional
 
-RUN_LOG_VERSION = "1.3.0"
-_DATA_DIR = Path(__file__).resolve().parent.parent / "data"   # C:\AI\Harness\data (beside the code folder)
+RUN_LOG_VERSION = "1.3.1"
+_DATA_DIR = Path(__file__).resolve().parent.parent / "data"   # C:\AI\Orchestrator\data (beside the code folder)
 LOG_DIR = _DATA_DIR / "logs"
 HISTORY_FILE = "run_history.log"
 KEEP_PER_SCRIPT = 50

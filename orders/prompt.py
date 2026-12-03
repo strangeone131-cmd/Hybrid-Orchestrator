@@ -1,6 +1,14 @@
 r"""orders/prompt.py - part of work_order.py: Pinky's prompt: the fixed layout built from a work order.
 
-VERSION 1.0.0  (2026-11-28: split out of work_order.py 1.4.4 word for word; no behaviour change)
+VERSION 1.0.1  (harness -> orchestrator, CR 48; 1.0.0 2026-11-28: split out of work_order.py 1.4.4 word for word; no behaviour change)
+
+CHANGELOG
+---------
+1.0.1  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
+                   text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
+                   entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
+                   CR 49, texts sent to the models in CR 50. No change in what the program does.
+1.0.0  2026-11-28  split out (see the VERSION line).
 """
 
 import re
@@ -19,7 +27,7 @@ def render_prompt(wo: Dict[str, Any]) -> str:
     pack = get_pack(wo.get("language"))
     if int(wo.get("form_version", 1)) != FORM_VERSION:
         raise WorkOrderError("OLD_FORM", f"the work order of {wo.get('class_name')} has form version "
-                                         f"{wo.get('form_version', 1)}; this harness reads version {FORM_VERSION}. "
+                                         f"{wo.get('form_version', 1)}; this orchestrator reads version {FORM_VERSION}. "
                                          "Ingest the project again (python ingest.py ... --replace --reuse-outline).")
     word = pack.unit_word(wo["unit_type"])
     lines = [f"Write the {word} {wo['class_name']} in namespace {wo['namespace']}, file {wo['filename']}."]

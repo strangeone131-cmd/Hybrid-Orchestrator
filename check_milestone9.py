@@ -1,14 +1,14 @@
 r"""check_milestone9.py - self-check of MILESTONE 9 (the screen check, blame the right class, the window rules, the
 controls field, the timing check for lines that have a time), with a stand-in dotnet and a stand-in Pinky.
 
-VERSION 1.0.4  (help text for the new folder layout, CR 22; milestone 9 of the rebuild)
+VERSION 1.0.5  (harness -> orchestrator, CR 48; 1.0.4 help text for the new folder layout, CR 22; milestone 9 of the rebuild)
 
 Runs on any computer in a temporary workspace (its own database and folders). Your real database, projects, dotnet
 and Pinky are NOT used. It borrows the stand-ins of check_milestone8.py (same folder). The real proof of the screen
 check on the ZenBook is:
     python windows_verify.py preflight-window      (now also a BAD layout window and a window that crashes)
 
-Usage (from C:\AI\Harness\code):
+Usage (from C:\AI\Orchestrator\code):
     python check_milestone9.py          expect:  ALL nn CHECKS PASSED
 
 What is checked
@@ -30,6 +30,10 @@ What is checked
 
 CHANGELOG
 ---------
+1.0.5  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
+                   text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
+                   entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
+                   CR 49, texts sent to the models in CR 50. No change in what the program does.
 1.0.4  2026-11-29  text only (CR 22): the help text names the new folder layout C:\AI\Harness\code + C:\AI\Harness\data.
                    From this version on all locations follow that layout; folder names in older entries describe the
                    layout of their time. No change in what the program does.
@@ -177,7 +181,7 @@ def main() -> int:
              lines=M8.LINES, times=["0 ms", "0 ms", "300 ms", "-"], ctx=ctx_good)
     check("... but a timed line arriving late still is (the alphabet run skipped all times)",
           r["kind"] == "PROGRAM_TIMING" and "LINE 2 shown" in r["feedback"], r.get("feedback"))
-    # a probe that does not work is the harness's problem
+    # a probe that does not work is the orchestrator's problem
     real_probe = WV.PROBE_SOURCE
     WV.PROBE_SOURCE = "// broken probe: no LayoutProbe class here\n"
     r = M8.v(M8.program(M8.GOOD_RUN), lines=M8.LINES, times=M8.TIMES, ctx=ctx_good)

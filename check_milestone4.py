@@ -1,11 +1,11 @@
 r"""check_milestone4.py - self-check of the run engine against a FAKE Pinky (milestone 4).
 
-VERSION 1.1.0  (model check before a run, CR 45; 1.0.4 help text for the new folder layout, CR 22; milestone 4 of the rebuild)
+VERSION 1.1.1  (harness -> orchestrator, CR 48; 1.1.0 model check before a run, CR 45; 1.0.4 help text for the new folder layout, CR 22; milestone 4 of the rebuild)
 
 Runs entirely on this computer: a small fake Pinky worker is started on 127.0.0.1, and a temporary
 workspace (its own database and folders) is used. Your real database, projects and Pinky are NOT touched.
 
-Usage (from C:\AI\Harness\code):
+Usage (from C:\AI\Orchestrator\code):
     python check_milestone4.py          expect:  ALL nn CHECKS PASSED
 
 What is checked: success and commit; the 3+3+3 rule with exactly 2 pieces of advice; machinery errors not
@@ -15,6 +15,10 @@ stop-and-resume while waiting for advice; --retry-step; the advice file handling
 
 CHANGELOG
 ---------
+1.1.1  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
+                   text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
+                   entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
+                   CR 49, texts sent to the models in CR 50. No change in what the program does.
 1.1.0  2026-12-03  checks for run_engine 1.8.0 / pinky_link 1.1.0 (CR 45): the model check before a run, against a
                    fake Ollama on 127.0.0.1 (no real Pinky): already loaded (96% on the card: goes ahead), not loaded
                    (load asked with the model, keep_alive -1 and Pinky's context), 0% on the card (stop), Ollama not

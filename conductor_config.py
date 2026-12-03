@@ -1,6 +1,6 @@
 r"""conductor_config.py - ZenBook Conductor: the ONE place for settings.
 
-VERSION 2.10.0  (model check before a run, CR 45; 2.9.0 Pinky addresses moved to the data folder, CR 38; 2.8.0 new folder layout, CR 21; 2.7.0 local planner door, CR 17; 2.6.0 milestone 9; 2.5.0 milestone 8; 2.3.0 real Gemini limits;
+VERSION 2.10.1  (harness -> orchestrator, CR 48; 2.10.0 model check before a run, CR 45; 2.9.0 Pinky addresses moved to the data folder, CR 38; 2.8.0 new folder layout, CR 21; 2.7.0 local planner door, CR 17; 2.6.0 milestone 9; 2.5.0 milestone 8; 2.3.0 real Gemini limits;
                 2.0.0 milestone 1)
 
 Every other conductor file reads its settings from here. Nothing else should
@@ -8,6 +8,10 @@ hard-code an address, a folder, a timeout or a retry limit.
 
 CHANGELOG
 ---------
+2.10.1  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
+                    text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
+                    entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
+                    CR 49, texts sent to the models in CR 50. No change in what the program does.
 2.10.0 2026-12-03 THE MODEL CHECK BEFORE A RUN (CR 45, the user's request): run_engine asks Ollama on Pinky before step 1.
   * NEW CODER_MODEL "qwen3.6:35b" and CODER_NUM_CTX 32768: the coder model and context set on Pinky (pinky_settings
     MODEL_NAME and NUM_CTX). They MUST equal Pinky's values: a different context makes Ollama load the model again.
@@ -113,16 +117,16 @@ import os
 import json
 from pathlib import Path
 
-CONFIG_VERSION = "2.10.0"
+CONFIG_VERSION = "2.10.1"
 
 # ==============================================================================
 # 1. WORKSPACE & FILE SYSTEM PATHS
-# Layout: C:\AI\Harness\code (this file; goes to GitHub) and C:\AI\Harness\data (the workspace: everything else).
+# Layout: C:\AI\Orchestrator\code (this file; goes to GitHub) and C:\AI\Orchestrator\data (the workspace: everything else).
 # Default workspace = the folder "data" beside the code folder. PINKY_WORKSPACE_ROOT overrides it.
 # Pathlib handles Windows backslashes for us; never build paths by joining strings.
 # ==============================================================================
 _SCRIPT_FOLDER = Path(__file__).resolve().parent
-CODE_ROOT = _SCRIPT_FOLDER                                # C:\AI\Harness\code
+CODE_ROOT = _SCRIPT_FOLDER                                # C:\AI\Orchestrator\code
 _ENV_ROOT = os.getenv("PINKY_WORKSPACE_ROOT", "").strip()
 WORKSPACE_ROOT = Path(_ENV_ROOT).resolve() if _ENV_ROOT else (CODE_ROOT.parent / "data").resolve()
 
@@ -281,7 +285,7 @@ TARGET_FRAMEWORK: str = "net8.0"
 DOTNET_COMMAND: str = "dotnet"
 WINDOWS_BUILD_TIMEOUT: float = 300.0     # seconds; the first build downloads packages
 WINDOWS_RUN_TIMEOUT: float = 120.0       # seconds for the one-time run of a finished program
-SUPPORTED_APP_KINDS: tuple = ("console", "winforms")   # program kinds the harness can build (milestone 8)
+SUPPORTED_APP_KINDS: tuple = ("console", "winforms")   # program kinds the orchestrator can build (milestone 8)
 WINDOWS_TFM_SUFFIX: str = "-windows"     # net8.0 -> net8.0-windows for a window class and a window program's entry
 PROGRAM_TIMING_TOLERANCE: float = 0.3    # seconds; each console line at its timeline time (from the first line) +/-
 PROGRAM_RUN_MODE: str = "ask"            # "ask" = Enter before the program's check run; "auto" = run without asking

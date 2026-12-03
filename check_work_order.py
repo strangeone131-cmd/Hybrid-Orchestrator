@@ -1,13 +1,13 @@
 r"""check_work_order.py - self-check of the WORK ORDERS (work_order.py 1.0.0, ingest.py 1.2.0, run_engine.py 1.2.0,
 database_manager.py 2.1.0). No Gemini, no Pinky, no dotnet.
 
-VERSION 1.1.5  (help text for the new folder layout, CR 22)
+VERSION 1.1.6  (harness -> orchestrator, CR 48; 1.1.5 help text for the new folder layout, CR 22)
 
 Runs in a temporary workspace (its own database and folders). Your real database and projects are NOT touched.
 It uses a copy of YOUR approved hello_window outline (2026-11-24) and realistic filled-in forms for its three
 classes, so the checks are tried on the exact plan that will be ingested again.
 
-Usage (from C:\AI\Harness\code):
+Usage (from C:\AI\Orchestrator\code):
     python check_work_order.py          expect:  ALL nn CHECKS PASSED
 
 What is checked
@@ -25,6 +25,10 @@ What is checked
 
 CHANGELOG
 ---------
+1.1.6  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
+                   text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
+                   entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
+                   CR 49, texts sent to the models in CR 50. No change in what the program does.
 1.1.5  2026-11-29  text only (CR 22): the help text names the new folder layout C:\AI\Harness\code + C:\AI\Harness\data.
                    From this version on all locations follow that layout; folder names in older entries describe the
                    layout of their time. No change in what the program does.

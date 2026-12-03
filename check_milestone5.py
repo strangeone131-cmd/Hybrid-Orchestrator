@@ -1,16 +1,20 @@
 r"""check_milestone5.py - self-check of the Windows verification (milestone 5), using a STAND-IN dotnet.
 
-VERSION 1.0.3  (help text for the new folder layout, CR 22; milestone 5 of the rebuild)
+VERSION 1.0.4  (harness -> orchestrator, CR 48; 1.0.3 help text for the new folder layout, CR 22; milestone 5 of the rebuild)
 
 Runs on any computer in a temporary workspace: a small Python script plays the part of 'dotnet' (it pretends to
 build, test and run, driven by marker words in the code). Your real database, projects, dotnet and Pinky are NOT
 used. The real proof on the ZenBook is:  python windows_verify.py preflight
 
-Usage (from C:\AI\Harness\code):
+Usage (from C:\AI\Orchestrator\code):
     python check_milestone5.py          expect:  ALL nn CHECKS PASSED
 
 CHANGELOG
 ---------
+1.0.4  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
+                   text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
+                   entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
+                   CR 49, texts sent to the models in CR 50. No change in what the program does.
 1.0.3  2026-11-29  text only (CR 22): the help text names the new folder layout C:\AI\Harness\code + C:\AI\Harness\data.
                    From this version on all locations follow that layout; folder names in older entries describe the
                    layout of their time. No change in what the program does.

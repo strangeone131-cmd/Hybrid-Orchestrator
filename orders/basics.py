@@ -1,6 +1,14 @@
 r"""orders/basics.py - part of work_order.py: settings of the form, the error type, and text helpers used by every part.
 
-VERSION 1.0.0  (2026-11-28: split out of work_order.py 1.4.4 word for word; no behaviour change)
+VERSION 1.0.1  (harness -> orchestrator, CR 48; 1.0.0 2026-11-28: split out of work_order.py 1.4.4 word for word; no behaviour change)
+
+CHANGELOG
+---------
+1.0.1  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
+                   text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
+                   entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
+                   CR 49, texts sent to the models in CR 50. No change in what the program does.
+1.0.0  2026-11-28  split out (see the VERSION line).
 """
 
 import re
@@ -12,7 +20,7 @@ from typing import Any, Dict, List, Optional, Tuple
 FORM_VERSION = 3                       # stored in every work order ("form_version"); 1 = per-step events (retired),
 
                                        # 2 = before "controls" (milestone 9): re-ingest with --replace --reuse-outline
-DEFAULT_LANGUAGE = "csharp"            # the harness's main language; a design document may later name another
+DEFAULT_LANGUAGE = "csharp"            # the orchestrator's main language; a design document may later name another
 
 MIN_TESTS_TESTABLE = 3
 

@@ -1,6 +1,6 @@
 r"""run_engine.py - ZenBook Conductor: the run engine (one step at a time, one try at a time).
 
-VERSION 1.8.0  (model check before a run, CR 45; 1.7.2 help text: no Pinky address, CR 38; 1.7.1 new folder layout, CR 21; 1.7.0 split into parts; 1.6.0 milestone 9; 1.5.0 milestone 8; 1.3.0 milestone 7)
+VERSION 1.8.1  (harness -> orchestrator, CR 48; 1.8.0 model check before a run, CR 45; 1.7.2 help text: no Pinky address, CR 38; 1.7.1 new folder layout, CR 21; 1.7.0 split into parts; 1.6.0 milestone 9; 1.5.0 milestone 8; 1.3.0 milestone 7)
 
 What it does
   Takes the next ready step of a project from the database, sends Pinky ONE try at a time, records every
@@ -36,7 +36,7 @@ What it does
     Typing S then Enter stops instead; the next run asks for the same advice again.
     (class ManualAdvisor; the default advisor is Gemini.)
 
-Usage (from C:\AI\Harness\code):
+Usage (from C:\AI\Orchestrator\code):
     python run_engine.py --project m4_greeter              run steps until done or stopped
     python run_engine.py --project m4_greeter --one        run one step only
     python run_engine.py --project m4_greeter --status     show the steps and every try (no Pinky needed)
@@ -81,6 +81,10 @@ WHERE THINGS ARE (1.7.0)
 
 CHANGELOG
 ---------
+1.8.1  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
+                   text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
+                   entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
+                   CR 49, texts sent to the models in CR 50. No change in what the program does.
 1.8.0  2026-12-03  THE MODEL CHECK BEFORE A RUN (CR 45, the user's request). Before step 1, run_project asks Ollama on
                    Pinky whether the coder model (conductor_config CODER_MODEL) is loaded and loads it if not, with
                    Pinky's own context (CODER_NUM_CTX). It then prints how much of it Ollama reports on the graphics
@@ -209,7 +213,7 @@ from engine.blame import BLAME_KINDS, crash_class, blame_class, BlameSteps      
 from engine.finish import FinishSteps                                                               # noqa: F401
 from engine.status import show_status                                                               # noqa: F401
 
-ENGINE_VERSION = "1.8.0"
+ENGINE_VERSION = "1.8.1"
 
 
 class RunEngine(AdviceSteps, BlameSteps, FinishSteps):
@@ -375,7 +379,7 @@ class RunEngine(AdviceSteps, BlameSteps, FinishSteps):
         ui = ui_for(step, kind_of_program)
         try:
             if kind_of_program not in cfg.SUPPORTED_APP_KINDS:
-                raise RuntimeError(f"UNSUPPORTED_APP_KIND: this is a '{kind_of_program}' program; the harness can build "
+                raise RuntimeError(f"UNSUPPORTED_APP_KIND: this is a '{kind_of_program}' program; the orchestrator can build "
                                    f"{', '.join(cfg.SUPPORTED_APP_KINDS)} programs only. Pinky was not asked.")
             context_files, signatures = self.context_for(project_id, step, paths["src"],
                                                          leave_out_ui=(kind_of_program == "winforms" and not ui))

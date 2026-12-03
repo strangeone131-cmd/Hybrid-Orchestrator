@@ -1,6 +1,6 @@
 r"""local_planner_client.py - ZenBook Conductor: the door to the LOCAL PLANNER (Qwen 3.6 in Ollama on Pinky).
 
-VERSION 1.0.1  (help text for the new folder layout, CR 22; 2026-11-29, CR 17; design agreed by the user 00:52: "Two seats on Pinky", design.md)
+VERSION 1.0.2  (harness -> orchestrator, CR 48; 1.0.1 help text for the new folder layout, CR 22; 2026-11-29, CR 17; design agreed by the user 00:52: "Two seats on Pinky", design.md)
 
 What it is
   The second door next to gemini_client.py. ingest.py asks it for the OUTLINE and the WORK ORDERS when it runs with
@@ -41,7 +41,7 @@ Failure kinds (PlannerError.kind)
   CONTEXT_FULL      prompt + reply filled the context window
   BAD_JSON          JSON was requested but the reply is not valid JSON
 
-Command line (from C:\AI\Harness\code):
+Command line (from C:\AI\Orchestrator\code):
     python local_planner_client.py ping    one tiny call: finds Ollama, checks the model, asks for a JSON reply with
                                            the planner settings (64K, thinking on) and shows the time. Needs Pinky's
                                            Ollama with the model; the first call may include loading it (about 22 s
@@ -49,6 +49,10 @@ Command line (from C:\AI\Harness\code):
 
 CHANGELOG
 ---------
+1.0.2  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
+                   text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
+                   entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
+                   CR 49, texts sent to the models in CR 50. No change in what the program does.
 1.0.1  2026-11-29  text only (CR 22): the help text names the new folder layout C:\AI\Harness\code + C:\AI\Harness\data.
                    From this version on all locations follow that layout; folder names in older entries describe the
                    layout of their time. No change in what the program does.
@@ -71,7 +75,7 @@ if str(HERE) not in sys.path:
 
 import conductor_config as cfg
 
-CLIENT_VERSION = "1.0.1"
+CLIENT_VERSION = "1.0.2"
 DOOR_NAME = "local"
 
 

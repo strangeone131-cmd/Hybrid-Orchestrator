@@ -1,16 +1,20 @@
 r"""check_milestone6.py - self-check of gemini_client.py and ingest.py with a STAND-IN Gemini (milestone 6).
 
-VERSION 1.2.5  (new folder layout, CR 21; work orders; milestone 6 delivered 1.1.1)
+VERSION 1.2.6  (harness -> orchestrator, CR 48; 1.2.5 new folder layout, CR 21; work orders; milestone 6 delivered 1.1.1)
 
 Runs on any computer in a temporary workspace with a scripted stand-in for Gemini: no API key is used, no Gemini
 request is sent, and your real database and projects are NOT touched. The real proof on the ZenBook is:
     python gemini_client.py ping      and then      python ingest.py DD\hello_window.md
 
-Usage (from C:\AI\Harness\code):
+Usage (from C:\AI\Orchestrator\code):
     python check_milestone6.py          expect:  ALL nn CHECKS PASSED
 
 CHANGELOG
 ---------
+1.2.6  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
+                   text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
+                   entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
+                   CR 49, texts sent to the models in CR 50. No change in what the program does.
 1.2.5  2026-11-29  the NEW FOLDER LAYOUT (CR 21; roadmap.md section 34): C:\AI\Harness\code + C:\AI\Harness\data.
                    From this version on all locations follow that layout; folder names in older entries describe the
                    layout of their time. The real hello_window.md is read from the data

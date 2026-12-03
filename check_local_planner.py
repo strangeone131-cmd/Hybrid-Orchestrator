@@ -1,6 +1,6 @@
 r"""check_local_planner.py - self-check of local_planner_client.py and the two doors of ingest.py (CR 17).
 
-VERSION 1.0.4  (CR 45: expects conductor_config 2.10.0; 1.0.3 CR 38: expects conductor_config 2.9.0; 1.0.2 CR 22: expects local_planner_client 1.0.1; 1.0.1 new folder layout, CR 21)
+VERSION 1.0.5  (harness -> orchestrator, CR 48; 1.0.4 CR 45: expects conductor_config 2.10.0; 1.0.3 CR 38: expects conductor_config 2.9.0; 1.0.2 CR 22: expects local_planner_client 1.0.1; 1.0.1 new folder layout, CR 21)
 
 Runs on any computer in a temporary workspace. No Pinky, no Gemini, no API key: the local planner gets a scripted
 stand-in Ollama (and, for the network part, a tiny web server on this computer at 127.0.0.1 only), Gemini gets the
@@ -11,11 +11,15 @@ The real proof on the ZenBook, after this check:
     python local_planner_client.py ping                                  (needs Pinky's Ollama with the model)
     python ingest.py DD\hello_window.md --project hw_local --planner local  (needs Pinky and Gemini)
 
-Usage (from C:\AI\Harness\code):
+Usage (from C:\AI\Orchestrator\code):
     python check_local_planner.py          expect:  ALL nn CHECKS PASSED
 
 CHANGELOG
 ---------
+1.0.5  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
+                   text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
+                   entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
+                   CR 49, texts sent to the models in CR 50. No change in what the program does.
 1.0.4  2026-12-03  CR 45: the settings check expects conductor_config 2.10.0 (the model check before a run). Nothing
                    else changed.
 1.0.3  2026-12-01  CR 38: the settings check expects conductor_config 2.9.0 (Pinky's addresses now come from
@@ -398,9 +402,9 @@ def main() -> int:
     # =============================================================== 7. settings
     print("7. settings (conductor_config 2.10.0)")
     check("settings: door gemini, Ollama port 11434, Gemini review chain = planning chain",
-          cfg.CONFIG_VERSION == "2.10.0" and cfg.PLANNER_DOOR == "gemini" and cfg.OLLAMA_PORT == 11434
+          cfg.CONFIG_VERSION == "2.10.1" and cfg.PLANNER_DOOR == "gemini" and cfg.OLLAMA_PORT == 11434
           and tuple(cfg.GEMINI_REVIEW_MODELS) == tuple(cfg.GEMINI_PLANNER_MODELS))
-    check("versions: local_planner_client 1.0.1, ingest 1.5.1", LP.CLIENT_VERSION == "1.0.1" and IN.INGEST_VERSION == "1.5.1")
+    check("versions: local_planner_client 1.0.2, ingest 1.5.2", LP.CLIENT_VERSION == "1.0.2" and IN.INGEST_VERSION == "1.5.2")
 
     failed = [r for r in RESULTS if not r[1]]
     print()

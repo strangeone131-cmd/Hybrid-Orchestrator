@@ -1,9 +1,9 @@
 r"""windows_verify.py - ZenBook Conductor: build and test a class on Windows before it is committed.
 
-VERSION 1.4.1  (help text for the new folder layout, CR 22; split into parts; 1.3.0 milestone 9: the screen check; 1.2.0 milestone 8; 1.0.0 milestone 5)
+VERSION 1.4.2  (harness -> orchestrator, CR 48; 1.4.1 help text for the new folder layout, CR 22; split into parts; 1.3.0 milestone 9: the screen check; 1.2.0 milestone 8; 1.0.0 milestone 5)
 
 Pinky has already written, built and tested the class on Linux. Before the conductor commits it, this file does
-the same work again on the ZenBook, in a brand-new folder under  C:\AI\Harness\data\verify\ :
+the same work again on the ZenBook, in a brand-new folder under  C:\AI\Orchestrator\data\verify\ :
   * the project's finished classes + the new class are built (same project settings as Pinky: net8.0,
     ImplicitUsings and Nullable enabled, the same xUnit package versions);
   * if tests were supplied, the same xUnit test file is built and run, and the results are read from a .trx file;
@@ -25,7 +25,7 @@ Result (a dictionary) - status is one of:
   INFRA_ERROR  the machinery is the problem: NOT counted, the run stops. kind = DOTNET_MISSING, RESTORE_FAILED,
                BUILD_TIMEOUT, TEST_RUNNER_ERROR, NO_TESTS_FOUND, VERIFY_ERROR
 
-Command line (from C:\AI\Harness\code):
+Command line (from C:\AI\Orchestrator\code):
     python windows_verify.py preflight     builds and tests a known-GOOD Greeter (must PASS) and a known-BROKEN one
                                            (must FAIL with WINDOWS_TESTS_FAILED), then builds and runs a tiny entry
                                            point. The first run downloads the xUnit packages (can take a minute).
@@ -53,6 +53,10 @@ WHERE THINGS ARE (1.4.0)
 
 CHANGELOG
 ---------
+1.4.2  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
+                   text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
+                   entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
+                   CR 49, texts sent to the models in CR 50. No change in what the program does.
 1.4.1  2026-11-29  text only (CR 22): the help text names the new folder layout C:\AI\Harness\code + C:\AI\Harness\data.
                    From this version on all locations follow that layout; folder names in older entries describe the
                    layout of their time. No change in what the program does.
@@ -128,7 +132,7 @@ if str(HERE) not in sys.path:
 
 import conductor_config as cfg
 
-VERIFY_VERSION = "1.4.1"
+VERIFY_VERSION = "1.4.2"
 
 # (1.4.0) the parts of the Windows check; every name is still offered here, so other files and the checks
 # see no change. verify() stays in THIS file: the self-checks put stand-ins into this file's names (DOTNET,

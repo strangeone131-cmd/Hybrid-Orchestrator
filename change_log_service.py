@@ -1,11 +1,11 @@
 r"""change_log_service.py - the CHANGE LOG: a silent service that turns drop files into permanent records.
 
-VERSION 1.2.0  (records folder renamed to Orchestrator_Records, CR 44; 1.1.0 new folder layout, CR 21; 1.0.0 2026-11-28, the user's design: Claude may only PLACE a log file; a service Claude cannot reach stores
+VERSION 1.2.1  (harness -> orchestrator, CR 48; 1.2.0 records folder renamed to Orchestrator_Records, CR 44; 1.1.0 new folder layout, CR 21; 1.0.0 2026-11-28, the user's design: Claude may only PLACE a log file; a service Claude cannot reach stores
                 it permanently, so a record can never be changed or removed afterwards)
 
 How it works
   Claude (or anyone) places one small JSON file per change request in the DROP FOLDER
-        C:\AI\Harness\data\logs\change_inbox\        e.g. CR0001_20261128_2036.json
+        C:\AI\Orchestrator\data\logs\change_inbox\   e.g. CR0001_20261128_2036.json
   Every 30 seconds this service looks there. For each drop file that has not changed for 10 seconds:
     1. it reads and checks the file (exact layout, see DROP FILE below); a bad file -> step 6;
     2. it starts a TRANSACTION and adds the rows to the database
@@ -14,7 +14,7 @@ How it works
     4. same -> COMMIT (now permanent) -> the drop file is deleted. Nothing else happens: no message, no window.
     5. different -> ROLLBACK (nothing was ever stored, so there is nothing to remove) and one more try;
     6. still different, or a bad file -> the file is moved to change_inbox\failed\ and the FLAG is written:
-        C:\AI\Harness\data\logs\CHANGE_LOG_ERROR.txt   (one line per problem; the harness shows it in red).
+        C:\AI\Orchestrator\data\logs\CHANGE_LOG_ERROR.txt   (one line per problem; the orchestrator shows it in red).
   A database problem (for example the file is locked) writes the flag and leaves the drop file where it is; the next
   pass tries again.
   The service NEVER creates the database (user's decision 2026-11-28: the empty database is made once, by hand or with
@@ -37,7 +37,7 @@ DROP FILE (format 1), JSON, nothing more and nothing less:
   requested HH:MM;  oked  HH:MM, or "-" (not OKed);  changed  HH:MM, "HH:MM (new)" for a new file, or "not written"
   a file that was not OKed must be "not written"
 
-Command line (from C:\AI\Harness\code):
+Command line (from C:\AI\Orchestrator\code):
     pythonw change_log_service.py           the service (no window; started by Task Scheduler at log-on)
     python change_log_service.py --once     one pass, then stop (for a test by hand)
     python change_log_service.py show [N]   the last N changes (default 20) - reading only
@@ -49,6 +49,10 @@ Command line (from C:\AI\Harness\code):
 
 CHANGELOG
 ---------
+1.2.1  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
+                   text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
+                   entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
+                   CR 49, texts sent to the models in CR 50. No change in what the program does.
 1.2.0  2026-12-03  the RECORDS FOLDER is renamed (CR 44; the project is renamed from "harness" to "orchestrator"):
                    C:\AI\harness_records -> C:\AI\Orchestrator_Records, renamed by the user, still outside the
                    folder connected to Claude. Only the default records folder and the help text changed. From this
@@ -72,7 +76,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-SERVICE_VERSION = "1.2.0"
+SERVICE_VERSION = "1.2.1"
 FORMAT = 1
 POLL_SECONDS = 30
 STABLE_SECONDS = 10           # a drop file must be this old (unchanged) before it is read: never a half-written file
@@ -80,8 +84,8 @@ DB_NAME = "change_log.db"
 LOCK_NAME = "service.lock"
 RECORDS_ERRORS = "service_errors.log"
 
-HERE = Path(__file__).resolve().parent                 # C:\AI\Harness\code
-HARNESS_ROOT = HERE.parent                             # C:\AI\Harness
+HERE = Path(__file__).resolve().parent                 # C:\AI\Orchestrator\code
+HARNESS_ROOT = HERE.parent                             # C:\AI\Orchestrator
 AI_ROOT = HARNESS_ROOT.parent                          # C:\AI
 DEFAULT_INBOX = HARNESS_ROOT / "data" / "logs" / "change_inbox"
 DEFAULT_RECORDS = AI_ROOT / "Orchestrator_Records"     # outside the code/data folder, never connected to Claude

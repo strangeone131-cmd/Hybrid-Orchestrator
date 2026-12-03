@@ -1,6 +1,6 @@
 r"""work_order.py - ZenBook Conductor: the WORK ORDER for one class (the form, its checks, Pinky's prompt).
 
-VERSION 1.5.1  (help text for the new folder layout, CR 22; split into parts; 1.4.4 milestone 9: controls, clock and Enter rules; 1.3.0 model texts here)
+VERSION 1.5.2  (harness -> orchestrator, CR 48; 1.5.1 help text for the new folder layout, CR 22; split into parts; 1.4.4 milestone 9: controls, clock and Enter rules; 1.3.0 model texts here)
 
 The idea (the user's term "work order")
   Pinky is the digger. It gets an explicit work order and needs neither the purpose, nor the design document,
@@ -66,7 +66,7 @@ Vague phrases (layers 1-5 of the agreed design)
   5. learning: when Pinky fails because of vague wording, add the phrase to VAGUE_PHRASES (and note it in the
      CHANGELOG).
 
-Command line (from C:\AI\Harness\code):
+Command line (from C:\AI\Orchestrator\code):
     python work_order.py            self-check of the C# signature reader and the form checks (no Gemini)
 
 WHERE THINGS ARE (1.5.0)
@@ -83,6 +83,10 @@ WHERE THINGS ARE (1.5.0)
 
 CHANGELOG
 ---------
+1.5.2  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
+                   text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
+                   entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
+                   CR 49, texts sent to the models in CR 50. No change in what the program does.
 1.5.1  2026-11-29  text only (CR 22): the help text names the new folder layout C:\AI\Harness\code + C:\AI\Harness\data.
                    From this version on all locations follow that layout; folder names in older entries describe the
                    layout of their time. No change in what the program does.
@@ -190,7 +194,7 @@ from orders.checks import _known_names, _is_concrete, check_work_order, warnings
 from orders.connections import connection_points, plan_connection_points, missing_members  # noqa: F401,E501
 
 
-WORK_ORDER_VERSION = "1.5.1"
+WORK_ORDER_VERSION = "1.5.2"
 
 def assemble(form: Any, cls: Dict[str, Any], outline: Dict[str, Any],
              language: Optional[str] = None) -> Dict[str, Any]:

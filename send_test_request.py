@@ -1,12 +1,12 @@
 """send_test_request.py - hand-made requests to Pinky (milestone 2). Runs on the ZenBook.
 
-VERSION 1.3.2  (help text: no Pinky address, CR 38; 1.3.1 help text for the new folder layout, CR 22; milestone 9)
+VERSION 1.3.3  (harness -> orchestrator, CR 48; 1.3.2 help text: no Pinky address, CR 38; 1.3.1 help text for the new folder layout, CR 22; milestone 9)
 
 Uses only what Python already includes (nothing to install). Settings (Pinky addresses, port,
 timeouts) come from conductor_config.py. Every run also saves the full answer as a JSON file in
 the 'tools' folder of your workspace, so it can be read later without copying text around.
 
-Usage (from C:\\AI\\Harness\\code):
+Usage (from C:\\AI\\Orchestrator\\code):
     python send_test_request.py health        is Pinky's worker up? (add  --deep  to also check Ollama + dotnet)
     python send_test_request.py greeter       asks Pinky to write a small class (Greeter) and build it
     python send_test_request.py entry         asks for the entry point: print "Hello world" 10 times, 1 s apart
@@ -28,6 +28,10 @@ Optional:  --host ADDRESS   use one address only (default: the addresses in data
 
 CHANGELOG
 ---------
+1.3.3  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
+                   text, comments and messages say "orchestrator" and the folder C:\\AI\\Orchestrator (CR 44). Older
+                   entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
+                   CR 49, texts sent to the models in CR 50. No change in what the program does.
 1.3.2  2026-12-01  text only (CR 38): the --host help text example (a real Pinky address) is now "--host ADDRESS" - Pinky's
                    addresses are private data (data\\private_settings.json, conductor_config 2.9.0) and never appear
                    in the code. No change in what the program does.

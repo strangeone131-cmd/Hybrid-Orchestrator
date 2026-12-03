@@ -1,6 +1,6 @@
-# Hybrid Harness - a controlled multi-agent coding pipeline
+# Hybrid Orchestrator - a controlled multi-agent coding pipeline
 
-A learning project: a small, serial "harness" that turns a plain-language design document into a working,
+A learning project: a small, serial "orchestrator" that turns a plain-language design document into a working,
 tested C# program, using a cloud planner, a local coding model and a human who approves each stage.
 It was built to learn how AI can be used safely in a controlled (bank-style) environment: every step is
 checked, logged and approved, and nothing happens in parallel.
@@ -80,6 +80,14 @@ A working proof of concept: small Windows programs (console and WinForms) are pl
 run end to end, with the coder running locally (Qwen 3.6 in Ollama). Next: multi-level outlines, model
 profiles chosen by the conductor, and moving the planner from the cloud to the local machine.
 
+## Name history
+
+Until 2026-12-03 this project was called the "Hybrid Harness". It was renamed "Hybrid Orchestrator" because
+the project grew past what "harness" usually means (a test harness, or a wrapper around one model). It now
+coordinates several parties (a planner model, a local coder model, automatic checks and a human approver)
+through approved steps, which is the work of an orchestrator. The conductor keeps its name as the
+orchestrator's role. Older changelog entries and records keep the old name as it was used at the time.
+
 ## License
 
-MIT - see `LICENSE`. Programs produced with the harness are not covered by this license.
+MIT - see `LICENSE`. Programs produced with the orchestrator are not covered by this license.
