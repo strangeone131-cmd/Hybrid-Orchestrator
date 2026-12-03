@@ -1,6 +1,6 @@
 r"""conductor_config.py - ZenBook Conductor: the ONE place for settings.
 
-VERSION 2.9.0  (Pinky addresses moved to the data folder, CR 38; 2.8.0 new folder layout, CR 21; 2.7.0 local planner door, CR 17; 2.6.0 milestone 9; 2.5.0 milestone 8; 2.3.0 real Gemini limits;
+VERSION 2.10.0  (model check before a run, CR 45; 2.9.0 Pinky addresses moved to the data folder, CR 38; 2.8.0 new folder layout, CR 21; 2.7.0 local planner door, CR 17; 2.6.0 milestone 9; 2.5.0 milestone 8; 2.3.0 real Gemini limits;
                 2.0.0 milestone 1)
 
 Every other conductor file reads its settings from here. Nothing else should
@@ -8,6 +8,12 @@ hard-code an address, a folder, a timeout or a retry limit.
 
 CHANGELOG
 ---------
+2.10.0 2026-12-03 THE MODEL CHECK BEFORE A RUN (CR 45, the user's request): run_engine asks Ollama on Pinky before step 1.
+  * NEW CODER_MODEL "qwen3.6:35b" and CODER_NUM_CTX 32768: the coder model and context set on Pinky (pinky_settings
+    MODEL_NAME and NUM_CTX). They MUST equal Pinky's values: a different context makes Ollama load the model again.
+  * NEW MODEL_CHECK_TIMEOUT 10 s (one question to Ollama) and MODEL_LOAD_TIMEOUT 600 s (a cold load took up to 275 s).
+  * PINKY_LLM_MODEL / PINKY_NUM_CTX are left as they were (only printed by the settings list; out of date since the
+    switch to Qwen 3.6); the model profiles (backlog A2) will tidy this. Nothing else changed.
 2.9.0  2026-12-01 PINKY'S ADDRESSES ARE PRIVATE DATA (CR 38; the user's decision: the code goes to a PUBLIC GitHub
   repository, the addresses stay private).
   * PINKY_HOSTS is no longer written in this file. It is read from the private settings file
@@ -107,7 +113,7 @@ import os
 import json
 from pathlib import Path
 
-CONFIG_VERSION = "2.9.0"
+CONFIG_VERSION = "2.10.0"
 
 # ==============================================================================
 # 1. WORKSPACE & FILE SYSTEM PATHS
@@ -228,6 +234,13 @@ PINKY_LLM_MODEL: str = "pinky-coder"             # model name inside Pinky's Oll
 PINKY_NUM_CTX: int = 8192                        # Pinky's context window. MUST equal the value in
                                                  # Pinky's worker settings; used here only to warn
                                                  # when a prompt is too big.
+
+# (2.10.0) THE MODEL CHECK BEFORE A RUN (CR 45): run_engine asks Ollama on Pinky (OLLAMA_PORT) whether the coder model
+# is loaded, loads it if not, and STOPS if Ollama reports 0% of it on the graphics card (the after-boot fault).
+CODER_MODEL: str = "qwen3.6:35b"                # MUST equal Pinky's pinky_settings MODEL_NAME
+CODER_NUM_CTX: int = 32768                       # MUST equal Pinky's pinky_settings NUM_CTX (else a second load)
+MODEL_CHECK_TIMEOUT: float = 10.0                # seconds for one question to Ollama
+MODEL_LOAD_TIMEOUT: float = 600.0                # seconds a load may take (cold after an update: 275 s measured)
 
 # (2.7.0) THE LOCAL PLANNER: Qwen 3.6 in Ollama on Pinky, reached directly (local_planner_client.py)
 PLANNER_DOOR: str = "gemini"                     # "gemini" or "local"; ingest.py --planner overrides it for one run

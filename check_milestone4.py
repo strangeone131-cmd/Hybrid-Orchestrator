@@ -1,6 +1,6 @@
 r"""check_milestone4.py - self-check of the run engine against a FAKE Pinky (milestone 4).
 
-VERSION 1.0.4  (help text for the new folder layout, CR 22; milestone 4 of the rebuild)
+VERSION 1.1.0  (model check before a run, CR 45; 1.0.4 help text for the new folder layout, CR 22; milestone 4 of the rebuild)
 
 Runs entirely on this computer: a small fake Pinky worker is started on 127.0.0.1, and a temporary
 workspace (its own database and folders) is used. Your real database, projects and Pinky are NOT touched.
@@ -10,10 +10,16 @@ Usage (from C:\AI\Harness\code):
 
 What is checked: success and commit; the 3+3+3 rule with exactly 2 pieces of advice; machinery errors not
 counted (error answer, Pinky unreachable, Ctrl+C); the Main rule; context files and test file sent;
-stop-and-resume while waiting for advice; --retry-step; the advice file handling; feedback tidying.
+stop-and-resume while waiting for advice; --retry-step; the advice file handling; feedback tidying;
+(1.1.0) the model check before a run, against a FAKE Ollama (loaded, not loaded, 0% on the card, no answer).
 
 CHANGELOG
 ---------
+1.1.0  2026-12-03  checks for run_engine 1.8.0 / pinky_link 1.1.0 (CR 45): the model check before a run, against a
+                   fake Ollama on 127.0.0.1 (no real Pinky): already loaded (96% on the card: goes ahead), not loaded
+                   (load asked with the model, keep_alive -1 and Pinky's context), 0% on the card (stop), Ollama not
+                   answering (stop); a stopped check sends nothing to Pinky; --force-code skips it. Earlier checks
+                   unchanged.
 1.0.4  2026-11-29  text only (CR 22): the help text names the new folder layout C:\AI\Harness\code + C:\AI\Harness\data.
                    From this version on all locations follow that layout; folder names in older entries describe the
                    layout of their time. No change in what the program does.
@@ -101,6 +107,40 @@ class Handler(BaseHTTPRequestHandler):
         resp = dict(Fake.script[idx])
         resp["attempt_id"] = body.get("attempt_id")
         self._send(resp)
+
+
+class FakeOllama:
+    """(1.1.0) a pretend Ollama: /api/ps answers from 'loaded'; /api/generate 'loads' the model."""
+    loaded = []          # the /api/ps model list
+    load_as = None       # the entry a load puts into 'loaded'
+    generate_calls = []
+
+
+class OllamaHandler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _send(self, obj):
+        data = json.dumps(obj).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        self._send({"models": list(FakeOllama.loaded)})
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        FakeOllama.generate_calls.append((self.path, body))
+        if FakeOllama.load_as is not None:
+            FakeOllama.loaded = [FakeOllama.load_as]
+        self._send({"model": body.get("model"), "response": "", "done": True})
+
+
+def ps_entry(name, size, vram):
+    return {"name": name, "model": name, "size": size, "size_vram": vram}
 
 
 class FakeAdvisor:
@@ -419,6 +459,55 @@ def main() -> int:
     check("status shows (halted: all tries used) for a halted step", "(halted: all tries used)" in out)
     sent = Fake.received[1]["last_error"]
     check("for failed tests Pinky receives repeated lines (no de-duplication)", sent.count("CS1002") == 2, sent)
+
+    # (1.1.0) the model check before a run (CR 45) --------------------------------------------------
+    print("\n9. The model check before a run (fake Ollama)")
+    oll = ThreadingHTTPServer(("127.0.0.1", 0), OllamaHandler)
+    oport = oll.server_address[1]
+    threading.Thread(target=oll.serve_forever, daemon=True).start()
+    M, CTX = cfg.CODER_MODEL, cfg.CODER_NUM_CTX
+    check("settings: coder model qwen3.6:35b, context 32768 (Pinky's values)", (M, CTX) == ("qwen3.6:35b", 32768))
+
+    def mcheck(port_=None):
+        return RE.check_coder_model(["127.0.0.1"], port_ or oport, M, CTX, 2, 5, say=lambda s: None)
+
+    FakeOllama.loaded, FakeOllama.load_as, FakeOllama.generate_calls = [ps_entry(M, 11_000_000_000, 10_560_000_000)], None, []
+    ok, msg = mcheck()
+    check("loaded, 96% on the card: goes ahead, no load asked", ok and "96%" in msg and not FakeOllama.generate_calls, msg)
+    FakeOllama.loaded, FakeOllama.load_as, FakeOllama.generate_calls = [], ps_entry(M, 11_000_000_000, 10_560_000_000), []
+    ok, msg = mcheck()
+    call = FakeOllama.generate_calls[0] if FakeOllama.generate_calls else ("", {})
+    check("not loaded: load asked once, then goes ahead", ok and len(FakeOllama.generate_calls) == 1, msg)
+    check("the load uses the model, keep_alive -1 and Pinky's context", call[0] == "/api/generate"
+          and call[1].get("model") == M and call[1].get("keep_alive") == -1
+          and call[1].get("options", {}).get("num_ctx") == CTX, call)
+    FakeOllama.loaded, FakeOllama.load_as, FakeOllama.generate_calls = [ps_entry(M, 22_000_000_000, 0)], None, []
+    ok, msg = mcheck()
+    check("0% on the card: stop, with the after-boot advice", (not ok) and "0%" in msg and "restart" in msg, msg)
+    FakeOllama.loaded, FakeOllama.load_as = [ps_entry("other-model:7b", 5_000_000_000, 5_000_000_000)], None
+    ok, msg = mcheck()
+    check("another model loaded and the load does not bring ours: stop", not ok, msg)
+    dead_o = ThreadingHTTPServer(("127.0.0.1", 0), OllamaHandler)
+    dead_port = dead_o.server_address[1]
+    dead_o.server_close()
+    ok, msg = mcheck(dead_port)
+    check("Ollama not answering: stop", (not ok) and "did not answer" in msg, msg)
+    Fake.script, Fake.received = [answer("SUCCESS", tests_run=True, tests_passed=5)], []
+    pid, (sid,) = new_project(db, "c_model_stop", [AT.greeter_step()])
+    res, out = run_quiet(engine(db, port, model_check=lambda: (False, "pretend 0% on the card")).run_project, pid)
+    check("a failed model check stops before step 1: nothing sent, nothing counted",
+          res == RE.STEP_STOPPED and not Fake.received and not db.get_attempts(sid)
+          and "[STOP] Model check" in out, (res, len(Fake.received)))
+    called = []
+    res, out = run_quiet(engine(db, port, model_check=lambda: (called.append(1) or (True, "fine"))).run_project, pid)
+    check("a passed model check: the run goes on and prints the line",
+          called == [1] and db.get_step(sid)["status"] == "COMPLETED" and "Model check: fine" in out, res)
+    called = []
+    Fake.received = []
+    pid, (sid,) = new_project(db, "c_model_force", [AT.greeter_step()])
+    run_quiet(engine(db, port, force_code=GOOD, model_check=lambda: (called.append(1) or (False, "x"))).run_project, pid)
+    check("--force-code (no AI): the model check is skipped", called == [] and db.get_step(sid)["status"] == "COMPLETED")
+    oll.shutdown()
 
     server.shutdown()
     failed = [r for r in RESULTS if not r[1]]

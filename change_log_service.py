@@ -1,6 +1,6 @@
 r"""change_log_service.py - the CHANGE LOG: a silent service that turns drop files into permanent records.
 
-VERSION 1.1.0  (new folder layout, CR 21; 1.0.0 2026-11-28, the user's design: Claude may only PLACE a log file; a service Claude cannot reach stores
+VERSION 1.2.0  (records folder renamed to Orchestrator_Records, CR 44; 1.1.0 new folder layout, CR 21; 1.0.0 2026-11-28, the user's design: Claude may only PLACE a log file; a service Claude cannot reach stores
                 it permanently, so a record can never be changed or removed afterwards)
 
 How it works
@@ -9,7 +9,7 @@ How it works
   Every 30 seconds this service looks there. For each drop file that has not changed for 10 seconds:
     1. it reads and checks the file (exact layout, see DROP FILE below); a bad file -> step 6;
     2. it starts a TRANSACTION and adds the rows to the database
-        C:\AI\harness_records\change_log.db           (a folder that is NEVER connected to Claude);
+        C:\AI\Orchestrator_Records\change_log.db      (a folder that is NEVER connected to Claude);
     3. it reads the rows back inside the transaction and compares them with the file;
     4. same -> COMMIT (now permanent) -> the drop file is deleted. Nothing else happens: no message, no window.
     5. different -> ROLLBACK (nothing was ever stored, so there is nothing to remove) and one more try;
@@ -18,7 +18,7 @@ How it works
   A database problem (for example the file is locked) writes the flag and leaves the drop file where it is; the next
   pass tries again.
   The service NEVER creates the database (user's decision 2026-11-28: the empty database is made once, by hand or with
-  "create-db", and placed in harness_records by the user). If change_log.db is missing, or its tables or append-only
+  "create-db", and placed in the records folder by the user). If change_log.db is missing, or its tables or append-only
   triggers are gone, nothing is stored, the flag says so, and the drop files wait.
 
 Append-only, enforced inside the database: triggers refuse every UPDATE and DELETE on both tables, so even this
@@ -27,7 +27,7 @@ row): if a row were ever changed or removed by other means, the chain breaks the
 No double entries: the database keeps every drop file's name and fingerprint. The same file again (for example after
 a crash between COMMIT and delete) is simply deleted; a DIFFERENT file with a name or content already stored goes to
 failed\ with the flag.
-Only one copy of the service runs at a time (a lock in harness_records); a second copy ends at once, silently.
+Only one copy of the service runs at a time (a lock in the records folder); a second copy ends at once, silently.
 
 DROP FILE (format 1), JSON, nothing more and nothing less:
     {"format": 1, "cr": 1, "date": "2026-11-28",
@@ -49,6 +49,10 @@ Command line (from C:\AI\Harness\code):
 
 CHANGELOG
 ---------
+1.2.0  2026-12-03  the RECORDS FOLDER is renamed (CR 44; the project is renamed from "harness" to "orchestrator"):
+                   C:\AI\harness_records -> C:\AI\Orchestrator_Records, renamed by the user, still outside the
+                   folder connected to Claude. Only the default records folder and the help text changed. From this
+                   version on all locations follow that name; folder names in older entries describe their time.
 1.1.0  2026-11-29  the NEW FOLDER LAYOUT (CR 21; roadmap.md section 34): C:\AI\Harness\code + C:\AI\Harness\data.
                    From this version on all locations follow that layout; folder names in older entries describe the
                    layout of their time. The drop folder and the flag file are now in the data folder beside the
@@ -68,7 +72,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-SERVICE_VERSION = "1.1.0"
+SERVICE_VERSION = "1.2.0"
 FORMAT = 1
 POLL_SECONDS = 30
 STABLE_SECONDS = 10           # a drop file must be this old (unchanged) before it is read: never a half-written file
@@ -80,7 +84,7 @@ HERE = Path(__file__).resolve().parent                 # C:\AI\Harness\code
 HARNESS_ROOT = HERE.parent                             # C:\AI\Harness
 AI_ROOT = HARNESS_ROOT.parent                          # C:\AI
 DEFAULT_INBOX = HARNESS_ROOT / "data" / "logs" / "change_inbox"
-DEFAULT_RECORDS = AI_ROOT / "harness_records"          # outside the harness folder, never connected to Claude
+DEFAULT_RECORDS = AI_ROOT / "Orchestrator_Records"     # outside the code/data folder, never connected to Claude
 DEFAULT_FLAG = HARNESS_ROOT / "data" / "logs" / "CHANGE_LOG_ERROR.txt"
 
 FIELDS = ("file", "machine", "requested", "oked", "changed")
@@ -123,9 +127,9 @@ def _now(fmt: str = "%Y-%m-%d %H:%M:%S") -> str:
 
 
 def flag(flag_file: Path, records: Path, drop_name: str, reason: str) -> None:
-    """The only thing the service ever 'says': one line in the flag file (and the same in harness_records)."""
+    """The only thing the service ever 'says': one line in the flag file (and the same in the records folder)."""
     line = f"{_now('%Y-%m-%d %H:%M')} | {drop_name} | {reason}\n"
-    targets = [flag_file] + ([records / RECORDS_ERRORS] if records.is_dir() else [])   # never creates harness_records
+    targets = [flag_file] + ([records / RECORDS_ERRORS] if records.is_dir() else [])   # never creates the records folder
     for target in targets:
         try:
             target.parent.mkdir(parents=True, exist_ok=True)

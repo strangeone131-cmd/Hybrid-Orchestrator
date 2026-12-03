@@ -1,6 +1,6 @@
 r"""run_engine.py - ZenBook Conductor: the run engine (one step at a time, one try at a time).
 
-VERSION 1.7.2  (help text: no Pinky address, CR 38; 1.7.1 new folder layout, CR 21; 1.7.0 split into parts; 1.6.0 milestone 9; 1.5.0 milestone 8; 1.3.0 milestone 7)
+VERSION 1.8.0  (model check before a run, CR 45; 1.7.2 help text: no Pinky address, CR 38; 1.7.1 new folder layout, CR 21; 1.7.0 split into parts; 1.6.0 milestone 9; 1.5.0 milestone 8; 1.3.0 milestone 7)
 
 What it does
   Takes the next ready step of a project from the database, sends Pinky ONE try at a time, records every
@@ -81,6 +81,14 @@ WHERE THINGS ARE (1.7.0)
 
 CHANGELOG
 ---------
+1.8.0  2026-12-03  THE MODEL CHECK BEFORE A RUN (CR 45, the user's request). Before step 1, run_project asks Ollama on
+                   Pinky whether the coder model (conductor_config CODER_MODEL) is loaded and loads it if not, with
+                   Pinky's own context (CODER_NUM_CTX). It then prints how much of it Ollama reports on the graphics
+                   card. 0% on the card (the after-boot fault: everything on the CPU), or Ollama not answering /
+                   not loading it -> [STOP] before any step, nothing counted, exit code 1. A partial share is normal
+                   for a model bigger than the card and goes ahead. Skipped with --force-code (no AI is used).
+                   RunEngine takes model_check= (None = no check: the checks' fake Pinky has no Ollama); main()
+                   passes the real one (engine/pinky_link.py check_coder_model). Nothing else changed.
 1.7.2  2026-12-01  text only (CR 38): the --host help text example (a real Pinky address) is now "--host ADDRESS" - Pinky's
                    addresses are private data (data\private_settings.json, conductor_config 2.9.0) and never appear in
                    the code. No change in what the program does.
@@ -191,7 +199,7 @@ import work_order as WO
 # (1.7.0) the parts of the engine; every name is still offered here, so other files and the checks see no change
 from engine.basics import (UI_ROLES, DEDUPE_KINDS, STEP_DONE, STEP_HALTED, STEP_STOPPED, STEP_NONE,  # noqa: F401
                            STEP_REOPENED, _say, _now_stamp, sha256_text, _stage, program_kind, ui_for)
-from engine.pinky_link import _get_json, find_pinky, post_attempt                                  # noqa: F401
+from engine.pinky_link import _get_json, find_pinky, post_attempt, check_coder_model               # noqa: F401
 from engine.feedback import (tidy_feedback, check_code_rules, kind_of, feedback_for_next,            # noqa: F401
                              _feedback_of, _MAIN_METHOD, _TOP_LEVEL_HINT)
 from engine.advice import (ADVICE_REPLY_NAME, ADVICE_MAX_CHARS, ADVICE_SYSTEM, ADVICE_MAX_LINES,     # noqa: F401
@@ -201,7 +209,7 @@ from engine.blame import BLAME_KINDS, crash_class, blame_class, BlameSteps      
 from engine.finish import FinishSteps                                                               # noqa: F401
 from engine.status import show_status                                                               # noqa: F401
 
-ENGINE_VERSION = "1.7.2"
+ENGINE_VERSION = "1.8.0"
 
 
 class RunEngine(AdviceSteps, BlameSteps, FinishSteps):
@@ -212,7 +220,7 @@ class RunEngine(AdviceSteps, BlameSteps, FinishSteps):
                  advisor=None, force_code: str = "", verifier=None,
                  probe_timeout: float = cfg.HEARTBEAT_PING_TIMEOUT,
                  attempt_timeout: float = cfg.LONG_READ_SOCKET_TIMEOUT, run_mode: str = "auto",
-                 ask: Callable[[str], str] = input):
+                 ask: Callable[[str], str] = input, model_check: Optional[Callable[[], Tuple[bool, str]]] = None):
         self.db = db
         self.hosts = tuple(hosts) if hosts else tuple(cfg.PINKY_HOSTS)
         self.port = port
@@ -227,6 +235,7 @@ class RunEngine(AdviceSteps, BlameSteps, FinishSteps):
         self.run_mode = run_mode            # "ask": Enter before a program's check run; "auto": no question
         self.ask = ask
         self._advice_stop_reason = ""
+        self.model_check = model_check      # (1.8.0) None = no model check (e.g. the checks' fake Pinky)
 
     # ------------------------------------------------------------------ project folders
     def project_paths(self, project: Dict[str, Any]) -> Dict[str, Path]:
@@ -643,6 +652,13 @@ class RunEngine(AdviceSteps, BlameSteps, FinishSteps):
 
     # ------------------------------------------------------------------ several steps
     def run_project(self, project_id: int, only_one: bool = False) -> str:
+        if self.model_check is not None and not self.force_code:      # (1.8.0) before step 1 (CR 45)
+            ok, message = self.model_check()
+            if not ok:
+                _say(f"\n[STOP] Model check: {message}")
+                _say("Nothing was sent to Pinky and nothing was counted.")
+                return STEP_STOPPED
+            _say(f"Model check: {message}")
         self.recover(project_id)
         done = 0
         while True:
@@ -714,7 +730,10 @@ def main(argv: List[str]) -> int:
             return 1
     engine = RunEngine(db, hosts=[args.host] if args.host else None, force_code=force_code,
                        advisor=advisor if advisor is not None else ManualAdvisor(cfg.TOOLS_DIR),
-                       run_mode=cfg.PROGRAM_RUN_MODE)
+                       run_mode=cfg.PROGRAM_RUN_MODE,
+                       model_check=lambda: check_coder_model(
+                           [args.host] if args.host else cfg.PINKY_HOSTS, cfg.OLLAMA_PORT, cfg.CODER_MODEL,
+                           cfg.CODER_NUM_CTX, cfg.MODEL_CHECK_TIMEOUT, cfg.MODEL_LOAD_TIMEOUT, say=_say))
 
     if args.retry_step:
         engine.retry_step(args.retry_step)

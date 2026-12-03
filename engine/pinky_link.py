@@ -1,6 +1,14 @@
 r"""engine/pinky_link.py - part of the run engine (run_engine.py): finding Pinky (LAN, then Tailscale) and sending it one try.
 
-VERSION 1.0.0  (2026-11-28: split out of run_engine.py 1.6.0 word for word; no behaviour change)
+VERSION 1.1.0  (model check before a run, CR 45; 1.0.0 2026-11-28: split out of run_engine.py 1.6.0 word for word)
+
+CHANGELOG
+---------
+1.1.0  2026-12-03  NEW check_coder_model() (CR 45, the user's request): before a run, ask Ollama on Pinky which model
+                   is loaded (/api/ps); load the coder model with the worker's own settings if it is not; then read
+                   how much of it Ollama reports on the graphics card (size_vram of size). 0% on the card = the
+                   known after-boot fault (all on the CPU): the run must stop. Nothing else changed.
+1.0.0  2026-11-28  split out of run_engine.py 1.6.0 word for word; no behaviour change.
 """
 
 import re
@@ -56,3 +64,60 @@ def post_attempt(host: str, port: int, payload: Dict[str, Any], timeout: float) 
         return {"status": "INFRA_ERROR", "error_kind": "BAD_ANSWER",
                 "message": "Pinky's answer was not in the expected form."}
     return body
+
+
+# ------------------------------------------------------------------ (1.1.0) the model check before a run (CR 45)
+def _post_json(url: str, body: Dict[str, Any], timeout: float) -> Dict[str, Any]:
+    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"),
+                                 headers={"Content-Type": "application/json"}, method="POST")
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8", errors="replace"))
+
+
+def _loaded_entry(ps: Dict[str, Any], model: str) -> Optional[Dict[str, Any]]:
+    """The /api/ps entry of this model, or None. Ollama may add ':latest' to a name without a tag."""
+    wanted = {model, model if ":" in model else model + ":latest"}
+    for m in ps.get("models") or []:
+        if m.get("name") in wanted or m.get("model") in wanted:
+            return m
+    return None
+
+
+def check_coder_model(hosts, ollama_port: int, model: str, num_ctx: int,
+                      ask_timeout: float, load_timeout: float, say: Callable[[str], None] = print) -> Tuple[bool, str]:
+    """Before a run: is the coder model loaded, and is any of it on the graphics card?
+    Returns (True, info line) or (False, the reason to stop). Only 0% on the card stops the run (the user's rule,
+    2026-12-03): a big model such as Qwen 3.6 never fits the 12 GB card whole, so a partial share is normal."""
+    host, ps, problems = None, None, []
+    for h in hosts:
+        try:
+            ps = _get_json(f"http://{h}:{ollama_port}/api/ps", ask_timeout)
+            host = h
+            break
+        except Exception as e:
+            problems.append(f"{h}: {type(e).__name__}: {e}")
+    if host is None:
+        return False, ("Ollama on Pinky did not answer on any address, so the model could not be checked:\n    "
+                       + "\n    ".join(problems))
+    entry = _loaded_entry(ps, model)
+    if entry is None:
+        say(f"Model check: {model} is not loaded; asking Ollama on Pinky to load it (context {num_ctx}). "
+            "This can take a minute or more ...")
+        started = time.time()
+        try:
+            _post_json(f"http://{host}:{ollama_port}/api/generate",
+                       {"model": model, "keep_alive": -1, "options": {"num_ctx": num_ctx}}, load_timeout)
+            entry = _loaded_entry(_get_json(f"http://{host}:{ollama_port}/api/ps", ask_timeout), model)
+        except Exception as e:
+            return False, f"Ollama on Pinky could not load {model}: {type(e).__name__}: {e}"
+        if entry is None:
+            return False, f"Ollama on Pinky was asked to load {model}, but it is still not listed as loaded."
+        say(f"Model check: {model} loaded in {time.time() - started:.0f} s.")
+    size = int(entry.get("size") or 0)
+    vram = int(entry.get("size_vram") or 0)
+    share = (100.0 * vram / size) if size else 0.0
+    line = f"{model}: Ollama reports {size / 1e9:.1f} GB, {share:.0f}% on the graphics card"
+    if vram <= 0:
+        return False, (line + " - NOTHING is on the graphics card (all on the CPU). This is the known after-boot "
+                       "fault: restart the Ollama service on Pinky, then run again.")
+    return True, line + "."

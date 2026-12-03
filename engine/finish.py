@@ -1,6 +1,16 @@
 r"""engine/finish.py - part of the run engine (run_engine.py): the end of a step: asking before a program runs, committing, the app folder.
 
-VERSION 1.0.0  (2026-11-28: split out of run_engine.py 1.6.0 word for word; no behaviour change)
+VERSION 1.1.0  (keys pressed earlier no longer answer the Enter question, CR 46; 1.0.0 2026-11-28: split out of
+               run_engine.py 1.6.0 word for word)
+
+CHANGELOG
+---------
+1.1.0  2026-12-03  CR 46 (the user's request): right before "Press Enter to run it now", any keys still waiting in
+                   the keyboard buffer (e.g. an extra Enter pressed while the run was busy) are thrown away, so only
+                   an Enter pressed AFTER the question can start the program (seen 2026-12-03 17:37: the question was
+                   answered at once by a waiting Enter). Only on a real keyboard (the checks' stand-in answers are
+                   not touched); any problem while clearing is ignored. Nothing else changed.
+1.0.0  2026-11-28  split out of run_engine.py 1.6.0 word for word; no behaviour change.
 """
 
 import re
@@ -19,6 +29,22 @@ import conductor_config as cfg
 import windows_verify as WV
 from engine.basics import _say, _now_stamp, sha256_text
 
+def _clear_waiting_keys() -> None:
+    """(1.1.0) Throw away keys typed before a question (Windows console; Linux/macOS terminal). Never fails."""
+    try:
+        if not sys.stdin.isatty():
+            return
+        if sys.platform == "win32":
+            import msvcrt
+            while msvcrt.kbhit():
+                msvcrt.getwch()
+        else:
+            import termios
+            termios.tcflush(sys.stdin, termios.TCIFLUSH)
+    except Exception:
+        pass
+
+
 class FinishSteps:
     """The run engine's finishing steps (part of RunEngine)."""
 
@@ -29,6 +55,8 @@ class FinishSteps:
         _say("")
         _say(f"The program is built and ready for its check run ({what}"
              + (f", about {secs:.0f} s" if secs is not None else "") + "; do not click it).")
+        if self.ask is input:                 # (1.1.0) a real keyboard: keys pressed earlier do not count
+            _clear_waiting_keys()
         try:
             answer = self.ask("Press Enter to run it now, or type S and Enter to stop (nothing is counted): ")
         except (EOFError, KeyboardInterrupt):
