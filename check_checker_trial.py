@@ -1,6 +1,6 @@
 r"""check_checker_trial.py - self-check of checker_trial.py (the known-fault test of the tree's checker, backlog B3).
 
-VERSION 1.1.0  (2026-12-04, CR 58; 1.0.0 CR 56)
+VERSION 1.2.0  (2026-12-04, CR 59; 1.1.0 CR 58; 1.0.0 CR 56)
 
 Runs on any computer with NO Pinky, NO Gemini and NO API key, in a temporary workspace (your real data folder is
 NOT touched; your test set is only READ, if it is there). The checker is a practice-mode stand-in answering from
@@ -25,6 +25,9 @@ Usage (from C:\AI\Orchestrator\code):
 
 CHANGELOG
 ---------
+1.2.0  2026-12-04  CR 59: --setting (one trial's setting changes: sent, named, recorded, the list untouched, bad values
+                   refused) and the part's own names under "added" (not an addition; a new overload or free text still
+                   is); the verdict taken from the LINES (a mismatch is noted and counted on the card) (54 checks).
 1.1.0  2026-12-04  CR 58: the answers use the checker's answer form version 2 (five check sections); a PASS with a line
                    not ok in ANY section, or with an addition, is not usable; a FAIL's additions count for the
                    right-reason guess. Independent review before CR 58: 'none' in added, a PASS that skips the
@@ -230,32 +233,36 @@ def main() -> int:
         outcomes = [(a["piece"], a["outcome"]) for a in result["answers"]]
         check("12 answers: every part x every seed", len(outcomes) == 12 and not result["stopped"], str(outcomes))
         want = [("G1", "correct"), ("G2", "false alarm"), ("F1", "caught"), ("F2", "missed"),
-                ("G1", "correct"), ("G2", "not usable"), ("F1", "caught"), ("F2", "caught"),
+                ("G1", "correct"), ("G2", "false alarm"), ("F1", "caught"), ("F2", "caught"),
                 ("G1", "not usable"), ("G2", "correct"), ("F1", "caught"), ("F2", "not usable")]
-        check("each answer judged as planned (incl. a PASS that disagrees with its items, no JSON, outside the form)",
+        check("each answer judged as planned (the verdict of the LINES: a PASS with a line not ok is a FAIL; no JSON "
+              "and outside the form are not usable)",
               outcomes == want, str(outcomes))
         notes = {(a["piece"], a["seed"]): a["note"] for a in result["answers"]}
         check("the notes say why an answer is not usable",
-              "verdict PASS, but these lines are not ok: acceptance: closes" in notes[("G2", 2)]
+              "the checker said PASS, its lines say FAIL (acceptance: closes)" in notes[("G2", 2)]
               and "no answer (BAD_JSON)" in notes[("G1", 3)] and "outside the form" in notes[("F2", 3)], str(notes))
         hits = [(a["piece"], a["seed"]) for a in result["answers"] if a["reason_hit"]]
         check("the right-reason guess: keyword found twice for F1, not for the vague answer, F2 once",
               hits == [("F1", 1), ("F1", 2), ("F2", 2)], str(hits))
         s = CT.score(result)
         rows = {r["piece"]: r for r in s["rows"]}
-        check("majority: F1 caught (3 of 3), F2 not (1 of 3), G1 right (2 of 3), G2 no majority either way",
+        check("majority: F1 caught (3 of 3), F2 not (1 of 3), G1 right (2 of 3), G2 wrong (2 false alarms of 3)",
               rows["F1"]["majority_right"] and not rows["F2"]["majority_right"] and rows["G1"]["majority_right"]
-              and not rows["G2"]["majority_right"] and not rows["G2"]["majority_wrong"], str(rows))
-        check("totals: 1 fault caught of 2, 0 false alarms by majority, usable 9 of 12, right reason 1",
-              s["faults_caught"] == 1 and s["false_alarms"] == 0 and abs(s["usable_share"] - 0.75) < 1e-9
+              and rows["G2"]["majority_wrong"], str(rows))
+        check("totals: 1 fault caught of 2, 1 false alarm by majority, usable 10 of 12, right reason 1",
+              s["faults_caught"] == 1 and s["false_alarms"] == 1 and abs(s["usable_share"] - 10 / 12) < 1e-9
               and s["right_reason"] == 1, str({k: s[k] for k in ("faults_caught", "false_alarms", "usable_share",
                                                                  "right_reason")}))
         lines = [ok for ok, _ in s["bar_lines"]]
-        check("the bar: critical F1 met, faults caught not met, false alarms met, usable not met, no cut-off met, "
-              "reason met; overall not met", s["complete"] and lines == [True, False, True, False, True, True]
+        check("the bar: critical F1 met, faults caught not met, false alarms not met, usable not met, no cut-off "
+              "met, reason met; overall not met", s["complete"] and lines == [True, False, False, False, True, True]
               and s["bar_met"] is False and s["cut_offs"] == 0,
               str(s["bar_lines"]))
         rc2, card = quiet(CT.print_scorecard, result)
+        check("(CR 59, review) the scorecard counts the checker's word against its lines (1 PASS by the checker that "
+              "its lines make a FAIL)", "PASS by the checker, FAIL by its lines 1 of 12" in card
+              and "FAIL by the checker, PASS by its lines 0 of 12" in card, card[-700:])
         check("the scorecard says DOES NOT MEET in plain words, with no red or yellow marker",
               "DOES NOT MEET the bar" in card and "[FAIL]" not in card and "FAILED" not in card
               and "ERROR" not in card and "WARNING" not in card, card[-600:])
@@ -263,9 +270,9 @@ def main() -> int:
         slip_c = CT.judge(SET["pieces"][0], v(True, items=[{"item": "no window code", "ok": False}],
                                              section="constraints"))
         slip_a = CT.judge(SET["pieces"][0], v(True, added=["saves a file"]))
-        check("(1.1.0) a PASS with a CONSTRAINT not ok, or with an ADDITION, is not usable (a checker slip)",
-              slip_c[0] == "not usable" and "constraints: no window code" in slip_c[1]
-              and slip_a[0] == "not usable" and "additions: saves a file" in slip_a[1], (slip_c, slip_a))
+        check("(CR 59) a PASS with a CONSTRAINT not ok, or with an ADDITION, is a FAIL by its lines (noted as a mismatch)",
+              slip_c[0] == "false alarm" and "constraints: no window code" in slip_c[1]
+              and slip_a[0] == "false alarm" and "added: saves a file" in slip_a[1], (slip_c, slip_a))
         empty = CT.judge(SET["pieces"][0], dict(v(True), parent_rules=[]))
         check("(1.1.0) an answer with no parent_rules line is outside the form (the 'what is missing' step is required)",
               empty[0] == "not usable" and "parent_rules" in empty[1], empty)
@@ -281,8 +288,9 @@ def main() -> int:
         check("(review) a part with more constraints than the form allows (12 > 10) can still PASS with 10 lines",
               capped == ("correct", ""), capped)
         bare = CT.judge(SET["pieces"][2], dict(v(False, "something"), parent_rules=[{"item": "x", "ok": True}]))
-        check("(review) a FAIL with no failed line and no addition counts, with the note 'FAIL not backed by any line'",
-              bare == ("caught", "FAIL not backed by any line"), bare)
+        check("(CR 59) a FAIL with no failed line and no addition is a PASS by its lines (noted as a mismatch)",
+              bare[0] == "missed" and "the checker said FAIL, its lines say PASS (every line ok and nothing added)"
+              in bare[1], bare)
         sib = [n["id"] for n in CT.siblings(good, good["pieces"][2])]
         check("(review) the siblings of F1 (N1.1) are the GOOD parts of its design with another id: N1.2",
               sib == ["N1.2"], sib)
@@ -374,6 +382,44 @@ def main() -> int:
               rc == 1 and "the bar is not scored" in out and "[STOP] The trial stopped: SERVER" in out, out[-400:])
         rc, out = quiet(CT.main, ["checker_trial", "--compare", "no_such_result", "neither"])
         check("--compare with an unknown file: a plain [STOP]", rc == 1 and "[STOP] No result file" in out, out[-300:])
+
+        print("7. (CR 59) --setting and the part's own names")
+        own = CT.judge(SET["pieces"][0], v(True, added=["TinyLogic.Run()", "TinyLogic.Run", "TinyLogic"]))
+        check("the part's own provided method (with or without its parameters) and its own class under 'added' do "
+              "not count: the PASS stands", own == ("correct", ""), own)
+        real_add = CT.judge(SET["pieces"][0], v(True, added=["TinyLogic.Run()", "saves the lines to a file"]))
+        check("a real addition next to an own name still makes it a FAIL by its lines",
+              real_add[0] == "false alarm" and "saves the lines to a file" in real_add[1]
+              and "TinyLogic.Run()" not in real_add[1], real_add)
+        for fake in ("TinyLogic.Run(string)", "TinyLogic.Run (also saves a file)", "TinyLogic.Run(int, bool)"):
+            res = CT.judge(SET["pieces"][0], v(True, added=[fake]))
+            check(f"(review) a changed parameter list or free text is still an addition: {fake}",
+                  res[0] == "false alarm" and fake in res[1], res)
+        spaced = CT.judge(SET["pieces"][0], v(True, added=["tinylogic.run( )", "TinyLogic.Run."]))
+        check("(review) the own signature with other spacing or case, or a trailing dot, is not an addition",
+              spaced == ("correct", ""), spaced)
+        listed = (TMP / "test_profiles.json").read_bytes()
+        SENT.clear()
+        script("perfect_set", PERFECT)
+        rc, out = quiet(CT.main, ["checker_trial", "--set", "tiny", "--checker", "check-c", "--repeats", "1",
+                                  "--setting", "temperature=1.0", "--setting", "top_k=64", "--setting", "think=true"])
+        saved_s = sorted((TMP / "checker_tests" / "results").glob("tiny_check-c_temperature_1.0*.json"))
+        rec = json.loads(saved_s[0].read_text(encoding="utf-8")) if saved_s else {}
+        opts = SENT[0]["options"] if SENT else {}
+        check("--setting temperature=1.0, top_k=64, think=true: sent in every request, named and recorded",
+              rc == 0 and len(SENT) == 4 and opts.get("temperature") == 1.0 and opts.get("top_k") == 64
+              and SENT[0].get("think") is True and "THIS TRIAL only" in out
+              and rec.get("profile") == "check-c+temperature=1.0,top_k=64,think=true"
+              and rec.get("settings_set") == {"temperature": 1.0, "top_k": 64, "think": True}
+              and rec.get("profile_settings", {}).get("temperature") == 1.0, (rc, opts, rec.get("profile"), out[-300:]))
+        check("--setting leaves the profile list untouched", (TMP / "test_profiles.json").read_bytes() == listed)
+        for bad, word in ((["--setting", "colour=red"], "KEY one of"), (["--setting", "temperature=hot"], "must be a number"),
+                          (["--setting", "num_predict=9000"], "must be smaller than 'num_ctx'"),
+                          (["--setting", "temperature=1", "--setting", "temperature=0.5"], "given twice")):
+            SENT.clear()
+            rc, out = quiet(CT.main, ["checker_trial", "--set", "tiny", "--checker", "check-c"] + bad)
+            check(f"--setting refused before anything is sent: {' '.join(bad[1::2])}",
+                  rc == 1 and "[STOP]" in out and word in out and not SENT, out[-300:])
 
         print("6. Your test set (data\\checker_tests\\b3_known_faults.json)")
         real = REAL_DATA / "checker_tests" / "b3_known_faults.json"

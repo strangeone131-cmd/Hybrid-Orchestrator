@@ -1,6 +1,6 @@
 r"""checker_trial.py - the KNOWN-FAULT TEST of the tree's checker (backlog B3; roadmap.md sections 38 item 4, 39.6).
 
-VERSION 1.1.0  (2026-12-04, CR 58; 1.0.0 CR 56)
+VERSION 1.2.0  (2026-12-04, CR 59; 1.1.0 CR 58; 1.0.0 CR 56)
 
 What it does
   Measures a checker BEFORE it is trusted. It sends a frozen set of planned parts (a "checker test set", DATA in
@@ -31,6 +31,12 @@ Usage (from C:\AI\Orchestrator\code):
     python checker_trial.py --checker PROFILE --repeats 3  another checker profile (for example the templated Gemma)
     python checker_trial.py --only G1,F1 --repeats 1       a quick try with a few parts (the bar is not scored)
     python checker_trial.py --set NAME                     another test set: data\checker_tests\NAME.json
+    python checker_trial.py --checker gemma-check-8k --setting temperature=1.0 --setting top_k=64
+                                                           (1.2.0) change a profile's settings for THIS TRIAL only;
+                                                           the profile in the list is not changed; every change is
+                                                           shown and recorded (temperature, top_p, top_k, think,
+                                                           num_predict, num_ctx, timeout). Real tree runs never take
+                                                           it: they always use the list as it is.
     python checker_trial.py --compare FILE_A FILE_B        two saved results side by side (file names from
                                                            data\checker_tests\results\, or full paths)
 A trial that ran to its end exits 0 whether or not the checker met the bar: missing the bar is a RESULT, not a
@@ -38,6 +44,15 @@ program fault. A machine problem (Pinky away, a failed model switch) STOPS the t
 
 CHANGELOG
 ---------
+1.2.0  2026-12-04  CR 59 (the user's idea): --setting KEY=VALUE changes a profile's settings for one trial run, so a
+                   setting (e.g. temperature) can be tried without a new profile in the list (named --setting because --set already
+                   names the test set). The changed profile is
+                   checked by the same rules as the list (model_profiles), is named "<profile>+<changes>" on the
+                   screen, in the result (settings_set) and in the result's file name, and goes through the
+                   model-switch step like any profile. The list itself is never changed. The judging of answers
+                   uses stations 1.3.1: the verdict is taken from the checker's LINES (a mismatch with the checker's
+                   own word is noted), and a part's own names under "added" do not count. The screen shows the
+                   verdict of the lines.
 1.1.0  2026-12-04  CR 58: the checker's answer form version 2 (five check sections). An answer is judged by
                    tree/stations.read_check() - the same rule the tree's planner uses, so the trial cannot drift from
                    it. The right-reason guess also reads the failed lines of every section and the additions.
@@ -48,6 +63,7 @@ CHANGELOG
 1.0.0  2026-12-04  new (CR 56): backlog B3, the first step of tree phase 5.
 """
 
+import re
 import sys
 import json
 import argparse
@@ -66,7 +82,7 @@ from local_planner_client import LocalPlannerClient, PlannerError   # noqa: E402
 from tree import stations                              # noqa: E402
 from tree.planner import MACHINE_KINDS, design_title   # noqa: E402
 
-TRIAL_VERSION = "1.1.0"
+TRIAL_VERSION = "1.2.0"
 SET_FORMAT = "orchestrator checker test 1"
 RESULT_FORMAT = "orchestrator checker trial result 1"
 TESTS_DIR = cfg.WORKSPACE_ROOT / "checker_tests"
@@ -194,12 +210,10 @@ def judge(piece: Dict[str, Any], verdict: Any) -> Tuple[str, str]:
     judged = stations.read_check(verdict, full_node(piece["node"]))
     if not judged["usable"]:
         return "not usable", judged["why"]
-    if judged["verdict"] == "FAIL" and not judged["not_ok"] and not judged["added"]:
-        note = "FAIL not backed by any line"                # (review before CR 58) accepted, but worth a look
-        return (("caught", note) if piece["expect"] == "FAIL" else ("false alarm", note))
+    note = judged["why"]                                     # (1.2.0) a mismatch between the word and the lines
     if piece["expect"] == "FAIL":
-        return ("caught", "") if verdict["verdict"] == "FAIL" else ("missed", "")
-    return ("correct", "") if verdict["verdict"] == "PASS" else ("false alarm", "")
+        return ("caught", note) if judged["verdict"] == "FAIL" else ("missed", note)
+    return ("correct", note) if judged["verdict"] == "PASS" else ("false alarm", note)
 
 
 def reason_hit(piece: Dict[str, Any], verdict: Any) -> bool:
@@ -256,7 +270,7 @@ def run_trial(test_set: Dict[str, Any], client: LocalPlannerClient, repeats: int
                 verdict = stations.check(client, full_node(p["node"]), top_node(design_file, design_text),
                                          design_text=design_text, siblings=siblings(test_set, p))
                 row["answer"] = verdict
-                row["verdict"] = verdict.get("verdict") if isinstance(verdict, dict) else None
+                row["verdict"] = stations.read_check(verdict, full_node(p["node"]))["verdict"] if isinstance(verdict, dict) else None
                 row["outcome"], row["note"] = judge(p, verdict)
                 row["reason_hit"] = row["outcome"] == "caught" and reason_hit(p, verdict)
             except stations.StationRefused as e:
@@ -276,7 +290,7 @@ def run_trial(test_set: Dict[str, Any], client: LocalPlannerClient, repeats: int
             answers.append(row)
             shown = row["verdict"] or "-"
             extra = f"; {row['note']}" if row["note"] else ""
-            say(f"  {p['id']:<4} seed {seed}: checker said {shown} -> {row['outcome']}"
+            say(f"  {p['id']:<4} seed {seed}: the lines say {shown} -> {row['outcome']}"
                 + (" (reason named)" if row["reason_hit"] else "")
                 + (" - CUT OFF: a setting must be fixed" if row["cut_off"] else "")
                 + (f"; {row['seconds']:.0f} s, {row['prompt_tokens']} prompt tokens" if row["seconds"] is not None else "")
@@ -321,6 +335,10 @@ def score(result: Dict[str, Any]) -> Dict[str, Any]:
            "false_alarms": sum(1 for r in goods if r["majority_wrong"]), "goods": len(goods),
            "right_reason": sum(1 for r in faults if r["majority_right"] and r["reason_majority"]),
            "cut_offs": sum(1 for a in result["answers"] if a.get("cut_off")),
+           "overruled_fail": sum(1 for a in result["answers"]
+                                 if str(a.get("note") or "").startswith("the checker said FAIL, its lines say PASS")),
+           "overruled_pass": sum(1 for a in result["answers"]
+                                 if str(a.get("note") or "").startswith("the checker said PASS, its lines say FAIL")),
            "seconds_avg": (sum(seconds) / len(seconds)) if seconds else None,
            "prompt_tokens_max": max(tokens) if tokens else None, "reply_tokens_max": max(replies) if replies else None,
            "complete": False, "bar_lines": [], "bar_met": None}
@@ -369,6 +387,9 @@ def print_scorecard(result: Dict[str, Any], say=print) -> Dict[str, Any]:
            "window" if s["prompt_tokens_max"] else "")
         + (f", largest reply {s['reply_tokens_max']} tokens of a {result['profile_settings'].get('num_predict')}-token "
            "cap" if s["reply_tokens_max"] else ""))
+    if s["overruled_fail"] or s["overruled_pass"]:
+        say(f"  checker's word against its lines: FAIL by the checker, PASS by its lines {s['overruled_fail']} of "
+            f"{s['answers']}; PASS by the checker, FAIL by its lines {s['overruled_pass']} of {s['answers']}")
     if s["cut_offs"]:
         say(f"  {s['cut_offs']} question(s) or answer(s) were CUT OFF: fix the setting (window or reply size) and run "
             "the trial again.")
@@ -386,10 +407,11 @@ def print_scorecard(result: Dict[str, Any], say=print) -> Dict[str, Any]:
 def save(result: Dict[str, Any]) -> Path:
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M%S")
-    path = RESULTS_DIR / f"{result['set']}_{result['profile']}_{stamp}.json"
+    name = file_part(result["profile"])
+    path = RESULTS_DIR / f"{result['set']}_{name}_{stamp}.json"
     n = 2
     while path.exists():
-        path = RESULTS_DIR / f"{result['set']}_{result['profile']}_{stamp}_{n}.json"
+        path = RESULTS_DIR / f"{result['set']}_{name}_{stamp}_{n}.json"
         n += 1
     path.write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     return path
@@ -439,6 +461,54 @@ def compare(a: Dict[str, Any], b: Dict[str, Any], say=print) -> None:
 
 
 # ====================================================================================== command line
+SET_KEYS = {"temperature": float, "top_p": float, "top_k": int, "num_predict": int, "num_ctx": int, "timeout": float,
+            "think": "think"}
+
+
+def apply_set(profile, values: List[str]):
+    """(1.2.0) The profile with --setting KEY=VALUE changes, for this trial only. Returns (profile, {key: value}).
+    Raises TrialError with a plain message. The changed profile must pass the same checks as the list."""
+    if not values:
+        return profile, {}
+    changes: Dict[str, Any] = {}
+    for item in values:
+        key, sep, raw = item.partition("=")
+        key, raw = key.strip(), raw.strip()
+        if not sep or key not in SET_KEYS:
+            raise TrialError(f"--setting {item}: write KEY=VALUE with KEY one of {', '.join(SET_KEYS)}.")
+        if key in changes:
+            raise TrialError(f"--setting {key} is given twice.")
+        kind = SET_KEYS[key]
+        try:
+            if kind == "think":
+                value = {"true": True, "false": False, "null": None}[raw.lower()]
+            else:
+                value = kind(raw)
+        except (KeyError, ValueError):
+            want = "true, false or null" if kind == "think" else ("a whole number" if kind is int else "a number")
+            raise TrialError(f"--setting {item}: the value must be {want}.")
+        changes[key] = value
+    try:
+        data = json.loads(Path(cfg.MODEL_PROFILES_PATH).read_text(encoding="utf-8"))
+        raw_profile = dict(data["profiles"][profile.name])
+    except Exception as e:
+        raise TrialError(f"Cannot read the profile {profile.name} from {cfg.MODEL_PROFILES_PATH}: {e}")
+    raw_profile.update(changes)
+    try:
+        _MP._check_profile(profile.name, raw_profile)
+    except _MP.ProfileError as e:
+        raise TrialError(f"--setting: {e}")
+    changed = _MP.Profile(profile.name, raw_profile)
+    changed.name = profile.name + "+" + ",".join(f"{k}={str(v).lower() if isinstance(v, bool) or v is None else v}"
+                                                for k, v in changes.items())
+    return changed, changes
+
+
+def file_part(name: str) -> str:
+    """(1.2.0) A profile name (maybe with --setting changes) as a safe part of a file name."""
+    return re.sub(r"[^A-Za-z0-9._-]+", "_", name)
+
+
 def make_client(profile, log_path: Path) -> LocalPlannerClient:
     import tree_plan                                   # its switch step is the one the tree uses
     client = LocalPlannerClient(profile=profile, log_path=log_path)
@@ -453,6 +523,8 @@ def main(argv=None) -> int:
     ap.add_argument("--repeats", type=int, default=3, help="how many times each part is checked (seeds 1..N)")
     ap.add_argument("--only", default="", help="only these parts, e.g. G1,F1 (the bar is then not scored)")
     ap.add_argument("--list", action="store_true", help="show the test set and the bar; send nothing")
+    ap.add_argument("--setting", dest="set_values", action="append", default=[], metavar="KEY=VALUE",
+                    help="(trial only) change one setting of the checker profile for this run, e.g. temperature=1.0")
     ap.add_argument("--compare", nargs=2, metavar=("FILE_A", "FILE_B"), help="two saved results side by side")
     args = ap.parse_args(argv[1:] if argv else None)
     print(f"checker_trial {TRIAL_VERSION}")
@@ -483,6 +555,7 @@ def main(argv=None) -> int:
             print(f"[STOP] The profile {profile.name} is a {profile.provider} profile; the tree's checker runs on "
                   "Pinky (an ollama profile).")
             return 1
+        profile, changes = apply_set(profile, args.set_values)
     except TrialError as e:
         print(f"[STOP] {e}")
         return 1
@@ -490,10 +563,14 @@ def main(argv=None) -> int:
         print(f"PRACTICE MODE: the checker answers from {practice_link.script_path()} - nothing is sent to Pinky.")
     describe_set(test_set)
     print(f"Checker: {profile.one_line()}")
+    if changes:
+        print(f"Settings changed for THIS TRIAL only (--setting; the list is not changed): "
+              f"{', '.join(f'{k}={str(v).lower() if isinstance(v, bool) or v is None else v}' for k, v in changes.items())}")
     print(f"Repeats: {args.repeats} (seeds 1 to {args.repeats})" + (f"; only {', '.join(only)}" if only else ""))
     stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M%S")
-    client = make_client(profile, RESULTS_DIR / f"{test_set['name']}_{profile.name}_{stamp}_prompts.jsonl")
+    client = make_client(profile, RESULTS_DIR / f"{test_set['name']}_{file_part(profile.name)}_{stamp}_prompts.jsonl")
     result = run_trial(test_set, client, args.repeats, only)
+    result["settings_set"] = changes
     path = save(result)
     print_scorecard(result)
     print(f"\nSaved: {path}")

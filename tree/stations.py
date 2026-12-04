@@ -1,6 +1,6 @@
 r"""tree/stations.py - the model STATIONS of the tree: Split, Specify and Check (one small job per call).
 
-VERSION 1.3.0  (2026-12-04, CR 58; 1.2.0 CR 56; 1.1.0 CR 55; roadmap.md sections 39.4, 39.6 and 39.8)
+VERSION 1.3.1  (2026-12-04, CR 59; 1.3.0 CR 58; 1.2.0 CR 56; 1.1.0 CR 55; roadmap.md sections 39.4, 39.6 and 39.8)
 
 Each station builds a SMALL prompt that holds only what its job needs - its own node, the parent's contract and the
 short registry summary, never the whole project - asks for one fixed JSON form (structured output), and returns the
@@ -19,6 +19,16 @@ A model error (Pinky away, cut-off answer, not JSON) comes back as local_planner
 
 CHANGELOG
 ---------
+1.3.1  2026-12-04  CR 59 (B3 round 2a, read in the real answers): Gemma listed the part's OWN method and class names
+                   under "added" (HelloLogic.NextLine(int), HelloWindow.Show()), which made good parts fail. When the
+                   node is given, read_check() does not count an "added" entry that is just one of the part's own
+                   provided methods with exactly its parameter list, its bare name, or an owned class (spaces, case,
+                   quotes and a trailing dot ignored). Any other parameter list or free text still counts (independent
+                   review before CR 59). The user's OK after round 2a: (a) THE VERDICT IS TAKEN FROM THE LINES by
+                   code (FAIL when a line is not ok or something real is added, else PASS); the checker's own verdict
+                   is kept, and a difference is reported as a mismatch; a PASS by the lines that skips some of the
+                   part's own lines is still a slip; (b) step 5 says the part's own provided methods and classes are
+                   never an addition, and a FAIL must be shown in the lines.
 1.3.0  2026-12-04  CR 58 (B3 round 1, the user's findings): the checker had one free list of "items", so it chose what
                    to check: it checked the part's own lines and never asked what the part LEFT OUT or CHANGED (F4) or
                    whether a text was exact (F3). Now (a) the answer form check_answer has five REQUIRED sections,
@@ -48,6 +58,7 @@ CHANGELOG
 """
 
 import json
+import re
 from typing import Any, Dict, List, Optional
 
 from engine import schemas, prompt_size
@@ -83,10 +94,11 @@ CHECK_SYSTEM = (
     "may be left out or changed. "
     "4. texts: each exact text or value the part names; ok is true only if it is character for character what the "
     "parent says (the same value in other units, such as 1000 ms for 1 s, matches). "
-    "5. added: every feature or behaviour the part adds that the parent does not ask for; names of classes and "
-    "methods are fine; leave it empty if there is none. "
-    "Then the verdict: PASS only if every line is ok and nothing is added; otherwise FAIL with the reason code, the "
-    "problem in one sentence and, if you can, a short hint. Answer only in the JSON form you are given.")
+    "5. added: every feature or behaviour the part adds that the parent does not ask for. The part's own provided "
+    "methods and classes are never an addition: do not list them; leave it empty if there is none. "
+    "Then the verdict: PASS only if every line is ok and nothing is added; otherwise FAIL. A FAIL must be shown in "
+    "the lines above: mark the line that is not ok. Give the reason code, the problem in one sentence and, if you "
+    "can, a short hint. Answer only in the JSON form you are given.")
 
 CHECK_SECTIONS = ("acceptance", "constraints", "parent_rules", "texts")    # (1.3.0) the lines with ok true/false
 
@@ -168,34 +180,55 @@ def check(client, node: Dict[str, Any], parent: Dict[str, Any], design_text: str
     return _ask(client, CHECK_SYSTEM, "\n\n".join(parts), f"check {node['id']}", "check_answer")
 
 
+def _sig(text: str) -> str:
+    """(1.3.1) A name or signature without spaces, quotes or a trailing dot, in lower case: 'Sum(int, int)' ->
+    'sum(int,int)'."""
+    return re.sub(r"\s+", "", text.strip().strip(".").strip("`'\"")).lower()
+
+
+def _own_name(entry: str, node: Dict[str, Any]) -> bool:
+    """(1.3.1) True when an 'added' entry is only one of the part's own names: a provided method with exactly its
+    parameter list, a provided method's bare name, or an owned class. Any other parameter list or free text still
+    counts as an addition (independent review before CR 59: a new overload must never be hidden)."""
+    provides = (node.get("contract") or {}).get("provides") or []
+    full = {_sig(p) for p in provides}
+    bare = {_sig(p).split("(")[0] for p in provides} | {_sig(c) for c in node.get("owned_classes") or []}
+    e = _sig(entry)
+    return (e in full) if "(" in e else (e in bare)
+
+
 NOTHING_ADDED = {"none", "nothing", "n/a", "na", "no", "-", "no additions", "nothing added", "none added",
                  "no addition", "nothing is added"}
 
 
 def read_check(answer: Any, node: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """(1.3.0) What a checker's answer says, judged by CODE (the one place for this rule).
-    Returns {usable, verdict, why, not_ok, added}: usable False = the answer is outside the form, or a PASS that
-    disagrees with its own lines (a line not ok, something added) or that skipped some of the part's own acceptance
-    items or constraints (when the node is given) - a checker slip. not_ok = the lines (with their section) that
-    are not ok; added = what the checker says was added ("none", "nothing", "n/a" and the like do not count)."""
+    """(1.3.0; 1.3.1) What a checker's answer says, judged by CODE (the one place for this rule).
+    (1.3.1) THE VERDICT IS TAKEN FROM THE LINES, not from the checker's own last word: FAIL when a line is not ok
+    or something real is added, else PASS. The checker's own verdict is kept as model_verdict; when the two differ,
+    mismatch is True and 'why' says so (round 2a: Gemma failed good parts for reasons it never marked in a line).
+    Returns {usable, verdict, model_verdict, mismatch, why, not_ok, added}. usable False = the answer is outside the
+    form, or (when the node is given) a PASS by the lines that skipped some of the part's own acceptance items or
+    constraints - incomplete evidence, a checker slip. not_ok = the lines (with their section) that are not ok;
+    added = real additions ("none", "nothing", "n/a" and the part's own names do not count)."""
     bad = schemas.validate(answer, schemas.load("check_answer"))
     if bad:
-        return {"usable": False, "verdict": None, "why": "answer outside the form: " + "; ".join(bad),
-                "not_ok": [], "added": []}
+        return {"usable": False, "verdict": None, "model_verdict": None, "mismatch": False,
+                "why": "answer outside the form: " + "; ".join(bad), "not_ok": [], "added": []}
     not_ok = [f"{sec}: {line['item']}" for sec in CHECK_SECTIONS for line in answer[sec] if not line["ok"]]
-    added = [a for a in answer["added"] if a.strip().strip(".").lower() not in NOTHING_ADDED]
-    if answer["verdict"] == "PASS" and node is not None:
+    added = [a for a in answer["added"] if a.strip().strip(".").lower() not in NOTHING_ADDED
+             and not (node is not None and _own_name(a, node))]
+    verdict = "FAIL" if (not_ok or added) else "PASS"
+    out = {"usable": True, "verdict": verdict, "model_verdict": answer["verdict"],
+           "mismatch": answer["verdict"] != verdict, "why": "", "not_ok": not_ok, "added": added}
+    if verdict == "PASS" and node is not None:
         form = schemas.load("check_answer")["properties"]
         need = {sec: min(len(node.get(sec) or []), int(form[sec].get("maxItems", 10 ** 6)))     # never more than the
                 for sec in ("acceptance", "constraints")}                                      # form allows
         skipped = [f"{sec} ({len(answer[sec])} lines for {need[sec]} in the part)"
                    for sec in ("acceptance", "constraints") if len(answer[sec]) < need[sec]]
         if skipped:
-            return {"usable": False, "verdict": "PASS", "why": "verdict PASS, but it skipped some of the part's own "
-                    "lines: " + "; ".join(skipped), "not_ok": not_ok, "added": added}
-    if answer["verdict"] == "PASS" and (not_ok or added):
-        why = "verdict PASS, but " + "; ".join(
-            ([f"these lines are not ok: {'; '.join(not_ok)}"] if not_ok else [])
-            + ([f"it lists additions: {'; '.join(added)}"] if added else []))
-        return {"usable": False, "verdict": "PASS", "why": why, "not_ok": not_ok, "added": added}
-    return {"usable": True, "verdict": answer["verdict"], "why": "", "not_ok": not_ok, "added": added}
+            return dict(out, usable=False, why="it skipped some of the part's own lines: " + "; ".join(skipped))
+    if out["mismatch"]:
+        evidence = "; ".join(not_ok + [f"added: {a}" for a in added]) or "every line ok and nothing added"
+        out["why"] = f"the checker said {answer['verdict']}, its lines say {verdict} ({evidence})"
+    return out

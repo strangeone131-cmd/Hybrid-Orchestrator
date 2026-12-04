@@ -1,6 +1,6 @@
 r"""check_tree_two_level.py - self-check of the tree storage (phase 3) and the two-level planning line (phase 4).
 
-VERSION 1.2.0  (2026-12-04, CR 58; 1.1.0 CR 55 after CR 53; roadmap.md section 39)
+VERSION 1.2.1  (2026-12-04, CR 59; 1.2.0 CR 58; 1.1.0 CR 55 after CR 53; roadmap.md section 39)
 
 Runs on any computer with NO Pinky, NO Gemini and NO API key, in a temporary workspace (your real database,
 projects and data\practice are NOT touched). The models are practice-mode stand-ins answering from scripts held in
@@ -33,6 +33,10 @@ Usage (from C:\AI\Orchestrator\code):
 
 CHANGELOG
 ---------
+1.2.1  2026-12-04  CR 59: the verdict is taken from the checker's lines, so the slip check now uses a PASS that skips
+                   the part's own acceptance lines; (review) two new checks of the verdict of the lines in the planner
+                   (an overruled FAIL passes and is shown; a PASS with a line not ok fails, the maker gets the line,
+                   hint NONE dropped) (55 checks).
 1.2.0  2026-12-04  CR 58: the checker's answers in the golden script use the answer form version 2 (five check
                    sections); the slip check uses a PASS with an acceptance line not ok (still 53 checks).
 1.1.0  2026-12-04  CR 55 (re-based on CR 53's model profiles): its own made-up profile list; the planner's clients
@@ -347,17 +351,45 @@ def main() -> int:
         check("the level stays open: result ESCALATED, top node not PASSED",
               res["result"] == "ESCALATED" and store.row("N1")["status"] != "PASSED", res)
 
-        # (review fix) a checker PASS that disagrees with its own items is a counted slip, then checked again
+        # (CR 59) a checker PASS that SKIPS the part's own acceptance lines is a counted slip, then checked again
+        # (a PASS with a line not ok is now simply a FAIL by its lines)
         bad_pass = {"model": G, "match": "check N1.1",
-                    "reply": dict(verdict(True), acceptance=lines("acceptance", False))}
+                    "reply": dict(verdict(True), acceptance=[{"item": "one line only", "ok": True}])}
         script("slip", GOLDEN[1:2] + [GOLDEN[3], GOLDEN[4], GOLDEN[5], bad_pass,
                                       {"model": G, "match": "check N1.2", "reply": verdict(True)}, GOLDEN[8], GOLDEN[6]])
         tp, store, said = planner("aa_slip")
         res = quiet(tp.run)
         ev = [(e["node"], e["station"], e["outcome"], e["reason_code"]) for e in store.events()]
-        check("(review fix) a checker PASS with an item not ok is a MODEL_SLIP (1 try), checked again, then PASSED",
+        check("(CR 59) a checker PASS that skips the part's own lines is a MODEL_SLIP (1 try), checked again, then PASSED",
               res["result"] == "PASSED" and store.row("N1.1")["tries"] == 1 and PL.current().left() == 0
               and ("N1.1", "check", "FAIL", "MODEL_SLIP") in ev, (res, ev))
+
+        # (CR 59, review) the verdict of the LINES in the planner: (c) a FAIL with every line ok PASSES, noted;
+        # (a) a PASS with a line not ok FAILS as CHECK_FAILED and the maker gets the failed line; (b) hint NONE dropped
+        overruled = dict(verdict(False, "NONE", "the part adds the methods NextLetter and Sum", "NONE"),
+                         acceptance=lines("acceptance", True))
+        lines_fail = dict(verdict(True, "NONE", "", "NONE"), acceptance=lines("acceptance", False))
+        script("by_lines", [GOLDEN[1], GOLDEN[3], GOLDEN[4], GOLDEN[5],
+                            {"model": G, "match": "check N1.1", "reply": overruled},
+                            {"model": G, "match": "check N1.2", "reply": lines_fail},
+                            {"model": G, "match": "check N1.3", "reply": verdict(True)},
+                            {"model": Q, "match": "acceptance: acceptance 12", "reply": spec(WINDOW, WINDOW_ACC_FIXED)},
+                            {"model": G, "match": "check N1.2", "reply": verdict(True)}])
+        tp, store, said = planner("aa_by_lines")
+        res = quiet(tp.run)
+        evs = store.events()
+        n11 = [e for e in evs if e["node"] == "N1.1" and e["station"] == "check"]
+        n12 = [e for e in evs if e["node"] == "N1.2" and e["station"] == "check"]
+        check("(CR 59) a FAIL whose lines are all ok PASSES by the lines; the event notes the mismatch; the screen "
+              "shows it in one plain line",
+              store.row("N1.1")["status"] == "PASSED" and n11 and n11[0]["outcome"] == "PASS"
+              and "the checker said FAIL, its lines say PASS" in n11[0]["detail"]
+              and any("the checker wrote FAIL" in s and "passes by the lines" in s for s in said), (n11, said[-12:]))
+        check("(CR 59) a PASS with a line not ok FAILS as CHECK_FAILED; the maker got the failed line (the script's "
+              "re-specify answer matched it); no '(hint: NONE)'",
+              res["result"] == "PASSED" and n12 and n12[0]["outcome"] == "FAIL" and n12[0]["reason_code"] == "CHECK_FAILED"
+              and "acceptance: acceptance 12" in n12[0]["detail"] and "hint: NONE" not in n12[0]["detail"]
+              and PL.current().left() == 0, (res, n12))
 
         bad_split = dict(GOLDEN[0], match="split N1")
         script("same_split", [bad_split, bad_split])

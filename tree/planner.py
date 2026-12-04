@@ -1,6 +1,6 @@
 r"""tree/planner.py - the PLANNING LINE for a two-level tree: Split, approval, Specify, Inspection, Check (phase 4).
 
-VERSION 1.2.0  (2026-12-04, CR 58; 1.1.0 CR 55 after CR 53; roadmap.md section 39)
+VERSION 1.3.0  (2026-12-04, CR 59; 1.2.0 CR 58; 1.1.0 CR 55 after CR 53; roadmap.md section 39)
 
 The order of work (39.4 and 39.6):
   1. the TOP NODE is made by code from the design document (level 0)
@@ -22,6 +22,11 @@ change orders (phase 6).
 
 CHANGELOG
 ---------
+1.3.0  2026-12-04  CR 59: the check's verdict comes from stations.read_check() (taken from the checker's LINES, not its
+                   last word). A FAIL with no problem text gets the failed lines as its problem, and a problem text
+                   that does not hold them gets them added, so the maker always sees the failed lines; a hint "NONE"
+                   is dropped; a mismatch between the checker's word and its lines is written into the event's
+                   detail, and an overruled FAIL is shown on the screen in one plain line (independent review).
 1.2.0  2026-12-04  CR 58: the checker's answer (form version 2, five check sections) is judged by tree/stations.
                    read_check(), the one place for that rule (the same code checker_trial.py uses): a PASS with any
                    line not ok, or with something added, is a counted MODEL_SLIP, as before for the single list;
@@ -230,17 +235,24 @@ class TreePlanner:
             self._failed_try(node_id, "check", self.checker.model, "BAD_FORM", "checker: " + judged["why"])
             return
         if not judged["usable"]:
-            # a PASS must agree with its own lines: a PASS with a line not ok, or with something added, is a checker
+            # (1.3.0) a PASS by the lines that skipped some of the part's own lines: incomplete evidence, a checker
             # slip - counted, and the part is checked again in the next batch.
             self._failed_try(node_id, "check", self.checker.model, "MODEL_SLIP", "checker: " + judged["why"])
             return
-        if verdict["verdict"] == "PASS":
+        if judged["verdict"] == "PASS":                          # (1.3.0) the verdict of the LINES
             self.store.set_status(node_id, "PASSED")
-            self.store.log(node_id, "check", "PASS", self.checker.model)
+            self.store.log(node_id, "check", "PASS", self.checker.model, detail=judged["why"])
             self.say(f"  {node_id} {node['name']}: PASSED (signed off by {self.checker.model})")
+            if judged["mismatch"]:                               # (1.3.0) an overruled FAIL is shown, plainly
+                said = verdict["problem"].strip()[:200] or "no reason given"
+                self.say(f"    (the checker wrote FAIL: {said}; its lines are all ok, so the part passes by the lines)")
             return
         code = verdict["reason_code"] if verdict["reason_code"] != "NONE" else "CHECK_FAILED"
-        problem = verdict["problem"] + (f" (hint: {verdict['hint']})" if verdict["hint"] else "")
+        evidence = "; ".join(judged["not_ok"] + [f"added: {a}" for a in judged["added"]])
+        text = verdict["problem"].strip() if verdict["problem"].strip().upper() not in ("", "NONE") else evidence
+        if evidence and evidence not in text:                    # (1.3.0) the maker always gets the failed lines
+            text = text.rstrip(". ") + f" (failed lines: {evidence[:300]})"   # (the early stop still sees a repeat)
+        problem = text + (f" (hint: {verdict['hint']})" if verdict["hint"].strip().upper() not in ("", "NONE") else "")
         route = RC.route_for(code)
         if not self._failed_try(node_id, "check", self.checker.model, code, problem):
             return
