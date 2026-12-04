@@ -1,6 +1,6 @@
 r"""conductor_config.py - ZenBook Conductor: the ONE place for settings.
 
-VERSION 2.11.0  (model profiles, CR 53; 2.10.2 internal names harness -> orchestrator, CR 49; 2.10.1 harness -> orchestrator, CR 48; 2.10.0 model check before a run, CR 45; 2.9.0 Pinky addresses moved to the data folder, CR 38; 2.8.0 new folder layout, CR 21; 2.7.0 local planner door, CR 17; 2.6.0 milestone 9; 2.5.0 milestone 8; 2.3.0 real Gemini limits;
+VERSION 2.12.0  (tree groundwork: practice mode, prompt alarm, tree caps, the checker role, CR 55; 2.11.0 model profiles, CR 53; 2.10.2 internal names harness -> orchestrator, CR 49; 2.10.1 harness -> orchestrator, CR 48; 2.10.0 model check before a run, CR 45; 2.9.0 Pinky addresses moved to the data folder, CR 38; 2.8.0 new folder layout, CR 21; 2.7.0 local planner door, CR 17; 2.6.0 milestone 9; 2.5.0 milestone 8; 2.3.0 real Gemini limits;
                 2.0.0 milestone 1)
 
 Every other conductor file reads its settings from here. Nothing else should
@@ -8,6 +8,20 @@ hard-code an address, a folder, a timeout or a retry limit.
 
 CHANGELOG
 ---------
+2.12.0  2026-12-04  THE TREE REDESIGN, PHASE 2 GROUNDWORK (CR 55, after CR 53; roadmap.md section 39). New settings
+                    only; nothing that existed changes:
+  * PRACTICE_SCRIPT: the practice script's name, from the Windows variable ORCHESTRATOR_PRACTICE ("" = practice mode
+    OFF, the normal case). PRACTICE_DIR = data\practice (the scripts are DATA). See engine\practice_link.py.
+  * PROMPT_ALARM_WARN_TOKENS 4000, PROMPT_ALARM_STOP_TOKENS 8000, PROMPT_ALARM_CHARS_PER_TOKEN 3.0: the prompt-size
+    alarm (engine\prompt_size.py), far below Qwen's 32K window on purpose (small models drop words from long prompts).
+  * TREE_RETRY_CAP 5 (tries per piece before the user is asked; plus the early stop on a repeated problem) and
+    TREE_REVISION_CAP 3 (rounds one change order may take). Used from phase 4 on.
+  * TREE_LEAF_MAX_CLASSES 1 and TREE_LEAF_MAX_ACCEPTANCE 12: the first, simple leaf size measures of the inspection
+    (tree\inspection.py); cyclomatic complexity is measured on code from phase 7.
+  * CHECKER_PROFILE: the checker role's profile from data\model_profiles.json (the model that checks the maker's
+    pieces, never its own). Its model, window, thinking and temperature are PROFILE settings, not code. CHECKER_MODEL
+    is filled from it (for the settings list). No checker role in the list = None (only tree_plan.py needs one).
+    The tree's MAKER is the local_planner role's profile (LOCAL_PLANNER_PROFILE).
 2.11.0  2026-12-04  THE MODELS ARE A SELECTION (CR 53, backlog A2; the user's rule: "the LLM should NOT be hard coded
                     but a selection"). Section 3 no longer names any model or model setting: they come from the list
                     data\model_profiles.json (model_profiles.py 1.0.0 reads and checks it; ORCHESTRATOR_MODEL_PROFILES
@@ -131,7 +145,7 @@ import os
 import json
 from pathlib import Path
 
-CONFIG_VERSION = "2.11.0"
+CONFIG_VERSION = "2.12.0"
 
 # ==============================================================================
 # 1. WORKSPACE & FILE SYSTEM PATHS
@@ -279,6 +293,21 @@ LOCAL_PLANNER_TOP_P = LOCAL_PLANNER_PROFILE.top_p
 LOCAL_PLANNER_TOP_K = LOCAL_PLANNER_PROFILE.top_k
 LOCAL_PLANNER_CHARS_PER_TOKEN: float = LOCAL_PLANNER_PROFILE.chars_per_token
 
+# (2.12.0) THE TREE REDESIGN - groundwork (CR 55; roadmap.md section 39)
+PRACTICE_SCRIPT: str = os.getenv("ORCHESTRATOR_PRACTICE", "").strip()   # "" = practice mode OFF (normal)
+PRACTICE_DIR = WORKSPACE_ROOT / "practice"       # data\practice\<name>.json - practice scripts are DATA
+PROMPT_ALARM_WARN_TOKENS: int = 4000             # prompt-size alarm: warn at or above (estimate)
+PROMPT_ALARM_STOP_TOKENS: int = 8000             # prompt-size alarm: never send at or above (tree stations)
+PROMPT_ALARM_CHARS_PER_TOKEN: float = 3.0        # cautious estimate, the same as the local planner's
+TREE_RETRY_CAP: int = 5                          # tries per piece before the user is asked (plus early stop)
+TREE_REVISION_CAP: int = 3                       # rounds one change order may take before the user is asked
+TREE_LEAF_MAX_CLASSES: int = 1                   # a leaf owns at most this many classes (first size measure)
+TREE_LEAF_MAX_ACCEPTANCE: int = 12               # a leaf has at most this many acceptance items (first measure)
+CHECKER_PROFILE = MODEL_PROFILES.one("checker") if MODEL_PROFILES.roles.get("checker") else None
+                                                 # the tree's checker (never checks its own work); its settings are
+                                                 # in its profile. The tree's maker = LOCAL_PLANNER_PROFILE.
+CHECKER_MODEL: str = CHECKER_PROFILE.model if CHECKER_PROFILE else ""
+
 
 # ==============================================================================
 # 4. RETRY RULE  (decided by the conductor; Pinky never counts retries)
@@ -333,6 +362,10 @@ if PINKY_TRIES_PER_ROUND < 1 or MAX_ROUNDS < 1:
     raise RuntimeError("PINKY_TRIES_PER_ROUND and MAX_ROUNDS must both be at least 1.")
 if PLANNER_DOOR not in ("gemini", "local"):
     raise RuntimeError("PLANNER_DOOR must be 'gemini' or 'local'.")
+if not (0 < PROMPT_ALARM_WARN_TOKENS < PROMPT_ALARM_STOP_TOKENS):
+    raise RuntimeError("PROMPT_ALARM_WARN_TOKENS must be above 0 and below PROMPT_ALARM_STOP_TOKENS.")
+if TREE_RETRY_CAP < 1 or TREE_REVISION_CAP < 1:
+    raise RuntimeError("TREE_RETRY_CAP and TREE_REVISION_CAP must both be at least 1.")
 if GEMINI_MIN_SECONDS_BETWEEN_CALLS < 4.0:
     raise RuntimeError("GEMINI_MIN_SECONDS_BETWEEN_CALLS below 4.0 would break the 15-per-minute limit.")
 
@@ -359,6 +392,10 @@ if __name__ == "__main__":
     print(f"  Planner door     : {PLANNER_DOOR} (ingest.py --planner local|gemini for one run)")
     print(f"  Ollama on Pinky  : port {OLLAMA_PORT}; model check {MODEL_CHECK_TIMEOUT:.0f} s, load up to "
           f"{MODEL_LOAD_TIMEOUT:.0f} s, unload up to {MODEL_UNLOAD_TIMEOUT:.0f} s")
+    print(f"  Tree (CR 55)     : prompt alarm {PROMPT_ALARM_WARN_TOKENS} / {PROMPT_ALARM_STOP_TOKENS} tokens (warn / stop), "
+          f"retry cap {TREE_RETRY_CAP}, revision cap {TREE_REVISION_CAP}, maker {LOCAL_PLANNER_PROFILE.name}, "
+          f"checker {CHECKER_PROFILE.name if CHECKER_PROFILE else '(none)'}")
+    print(f"  Practice mode    : {('ON - script ' + str(PRACTICE_DIR / (PRACTICE_SCRIPT + '.json'))) if PRACTICE_SCRIPT else 'off'}")
     print(f"  Retry rule       : {PINKY_TRIES_PER_ROUND} tries per round x {MAX_ROUNDS} rounds "
           f"= {MAX_ATTEMPTS_PER_STEP} attempts, {GEMINI_FIXES_ALLOWED} Gemini fixes")
     print(f"  Build            : {TARGET_FRAMEWORK}, command '{DOTNET_COMMAND}'")

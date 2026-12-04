@@ -1,0 +1,26 @@
+{
+  "title": "check_answer",
+  "description": "The CHECKER's answer for one piece (roadmap.md 39.6): pass or fail, the problem, an optional hint.",
+  "type": "object",
+  "properties": {
+    "verdict": {"type": "string", "enum": ["PASS", "FAIL"]},
+    "reason_code": {"type": "string", "enum": ["NONE", "CHECK_FAILED", "MODEL_SLIP", "CONTRACT_MISMATCH", "TOO_BIG",
+                                               "SPEC_UNCLEAR", "NOT_COVERED", "OUTSIDE_PARENT"]},
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "item": {"type": "string", "minLength": 1},
+          "ok": {"type": "boolean"}
+        },
+        "required": ["item", "ok"],
+        "additionalProperties": false
+      }
+    },
+    "problem": {"type": "string", "maxLength": 400},
+    "hint": {"type": "string", "maxLength": 400}
+  },
+  "required": ["verdict", "reason_code", "items", "problem", "hint"],
+  "additionalProperties": false
+}

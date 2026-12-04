@@ -1,6 +1,6 @@
 r"""check_model_profiles.py - self-check of the MODEL PROFILES and the MODEL-SWITCH STEP (CR 53).
 
-VERSION 1.0.1  (new in CR 53: backlog A2 + A3; 1.0.1 independent review: 3 more checks)
+VERSION 1.0.2  (new in CR 53: backlog A2 + A3; 1.0.1 independent review: 3 more checks; 1.0.2 CR 55: expects conductor_config 2.12.0; an expected [STOP] is no longer printed)
 
 Runs on any computer in a temporary workspace. No Pinky, no Gemini, no API key: Ollama and Pinky's worker are small
 stand-ins on 127.0.0.1, and a made-up profile list is used (so the checks do not depend on the models you choose).
@@ -27,6 +27,10 @@ What is checked
 
 CHANGELOG
 ---------
+1.0.2  2026-12-04  CR 55 (tree groundwork, after CR 53): expects conductor_config 2.12.0. The user's rule (2026-12-04):
+                   an EXPECTED refusal is not an error and must not show red or yellow; only real failures do. Part
+                   8's run_engine refusal printed its [STOP] line on screen (red); it is now caught and checked (the
+                   check also asks for the [STOP] and the reason). Still 83 checks.
 1.0.1  2026-12-04  independent review (before CR 53 was applied): 3 more checks (83): the stand-in Ollama can keep
                    an unloaded model listed for a moment, as real Ollama does; the switch waits for it, and stops
                    if it never goes; ingest --planner local --model NAME switches to NAME.
@@ -239,7 +243,7 @@ def main() -> int:
 
     # =============================================================== 4. settings file
     print("\n4. conductor_config takes the models from the list")
-    check("version 2.11.0 and the list it read", cfg.CONFIG_VERSION == "2.11.0"
+    check("version 2.12.0 and the list it read", cfg.CONFIG_VERSION == "2.12.0"
           and cfg.MODEL_PROFILES_PATH == (TMP / "test_profiles.json").resolve(), str(cfg.MODEL_PROFILES_PATH))
     check("coder model and window from the coder profile", (cfg.CODER_MODEL, cfg.CODER_NUM_CTX) == ("coder-a:7b", 16384))
     check("local planner settings from its profile",
@@ -518,8 +522,10 @@ def main() -> int:
           "(Coder B)" in req_text and "Qwen 2.5" not in req_text)
     adv = RE.GeminiAdvisor(client=object(), profile=cat.profile("cloud-2-advice"))
     check("the advisor's temperature and reply size come from its profile", (adv.temperature, adv.max_tokens) == (0.3, 1000))
-    code = RE.main(["run_engine.py", "--project", "mp_run", "--use", "coder=cloud-1", "--status"])
-    check("run_engine --use coder=<a cloud profile>: refused before anything is sent (exit 2)", code == 2, code)
+    code, said = quiet(RE.main, ["run_engine.py", "--project", "mp_run", "--use", "coder=cloud-1", "--status"])
+    # (1.0.2) the refusal is EXPECTED here: it is caught and checked, not printed (an expected [STOP] would show red)
+    check("run_engine --use coder=<a cloud profile>: refused before anything is sent (exit 2), with a plain [STOP]",
+          code == 2 and "[STOP]" in said and "needs an ollama profile" in said, (code, said[-300:]))
 
     # =============================================================== 9. local planner door
     print("\n9. The local planner door")

@@ -1,6 +1,6 @@
 r"""local_planner_client.py - ZenBook Conductor: the door to the LOCAL PLANNER (Qwen 3.6 in Ollama on Pinky).
 
-VERSION 1.1.0  (model profiles, CR 53; 1.0.2 harness -> orchestrator, CR 48; 1.0.1 help text for the new folder layout, CR 22; 2026-11-29, CR 17; design agreed by the user 00:52: "Two seats on Pinky", design.md)
+VERSION 1.2.0  (CR 55: answer forms, prompt alarm, practice mode for the tree; 1.1.0 model profiles, CR 53; 1.0.2 harness -> orchestrator, CR 48; 1.0.1 help text for the new folder layout, CR 22; 2026-11-29, CR 17; design agreed by the user 00:52: "Two seats on Pinky", design.md)
 
 What it is
   The second door next to gemini_client.py. ingest.py asks it for the OUTLINE and the WORK ORDERS when it runs with
@@ -40,6 +40,7 @@ Failure kinds (PlannerError.kind)
   TRUNCATED         the reply hit the reply limit and is cut off
   CONTEXT_FULL      prompt + reply filled the context window
   BAD_JSON          JSON was requested but the reply is not valid JSON
+  PRACTICE          (practice mode only) the practice script is out of step or has run out
 
 Command line (from C:\AI\Orchestrator\code):
     python local_planner_client.py ping PROFILE    (1.1.0) the same with any ollama profile of data\model_profiles.json
@@ -51,6 +52,19 @@ Command line (from C:\AI\Orchestrator\code):
 
 CHANGELOG
 ---------
+1.2.0  2026-12-04  THE TREE REDESIGN, PHASE 2 GROUNDWORK (CR 55, after CR 53; roadmap.md section 39). With none of the new parts
+                   used, the door works exactly as before:
+                   * generate()/generate_json() take an optional FORM (engine/schemas): it is sent to Ollama as
+                     structured output ("format" = the form) instead of plain "json".
+                   * the PROMPT-SIZE ALARM (engine/prompt_size.py) looks at every prompt and its level goes into the
+                     log. The WARN / STOP line is shown on screen only for the tree's calls (those with a FORM):
+                     ingest's ordinary planner prompts are about 5,000-5,600 tokens, over the 4,000 warning size
+                     meant for the tree's small prompts, and an expected size must not show as a yellow warning
+                     (the user's rule; independent review before CR 55). This door still refuses only on its own
+                     PROMPT_TOO_LARGE (the window check); refusing at the alarm's STOP size is for the tree stations.
+                   * PRACTICE MODE: when conductor_config.PRACTICE_SCRIPT is set (ORCHESTRATOR_PRACTICE), the door
+                     talks to the practice stand-in (engine/practice_link.py) instead of Pinky. A transport given
+                     by the caller (the checks) still wins. In practice mode the address shown is "practice", never Pinky's.
 1.1.0  2026-12-04  MODEL PROFILES (CR 53, backlog A2). The door's model and settings come from a PROFILE (default: the
                    local_planner role's profile in data\model_profiles.json, which holds the values used so far):
                    LocalPlannerClient(profile=...). model= still works (ingest --model): the named Ollama model with
@@ -82,8 +96,9 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 import conductor_config as cfg
+from engine import practice_link, prompt_size
 
-CLIENT_VERSION = "1.1.0"
+CLIENT_VERSION = "1.2.0"
 DOOR_NAME = "local"
 
 
@@ -151,6 +166,8 @@ class LocalPlannerClient:
         self.models = [model.strip() or self.profile.model]
         self.fallbacks: List[Any] = []                 # always empty: this door never switches models
         self.hosts = tuple(hosts or cfg.PINKY_HOSTS)
+        if transport is None and practice_link.is_on():                    # (1.2.0) practice: no real address shown
+            self.hosts = (practice_link.HOST,)
         self.ollama_port = int(ollama_port or cfg.OLLAMA_PORT)
         self.worker_port = int(worker_port or cfg.PINKY_PORT)
         self.num_ctx = int(self.profile.num_ctx)
@@ -159,7 +176,9 @@ class LocalPlannerClient:
         self.timeout = float(self.profile.timeout)
         self.chars_per_token = float(self.profile.chars_per_token)
         self.options = {k: v for k, v in self.profile.ollama_options().items() if k not in ("num_ctx", "num_predict")}
-        self.transport = transport or http_transport
+        self.transport = transport or (practice_link.transport if practice_link.is_on() else http_transport)
+        self.practice = transport is None and practice_link.is_on()     # (1.2.0) shown on screen
+        self.switch_step: Optional[Callable[[], None]] = None  # (1.2.0) the tree's switch step at each batch boundary
         self.log_path = Path(log_path) if log_path else None
         self.say = say
         self.host: Optional[str] = None
@@ -219,10 +238,15 @@ class LocalPlannerClient:
 
     # ---- one request ----------------------------------------------------------------------------------------
     def generate(self, system: str, prompt: str, purpose: str = "", json_mode: bool = True,
-                 temperature: Optional[float] = None, max_tokens: Optional[int] = None) -> Dict[str, Any]:
+                 temperature: Optional[float] = None, max_tokens: Optional[int] = None,
+                 form: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Returns {text, thinking, finish_reason, prompt_tokens, output_tokens, seconds, tries, model}.
         temperature and max_tokens are accepted (same calls as GeminiClient) but the door's own settings are used;
-        the values asked for are written into the log."""
+        the values asked for are written into the log. (1.2.0) form = one of engine/schemas' forms: sent to Ollama
+        as structured output, so the answer must have that shape."""
+        alarm = prompt_size.check_prompt(system, prompt, purpose)               # (1.2.0) the prompt-size alarm
+        if alarm.message and form:          # on screen only for the tree's calls (with a form); always in the log
+            self.say(f"  [Local planner] {alarm.message}")
         estimate = int((len(system) + len(prompt)) / self.chars_per_token)
         if estimate + self.num_predict > self.num_ctx:
             raise PlannerError("PROMPT_TOO_LARGE", f"{purpose or 'request'}: about {estimate} tokens of prompt + "
@@ -241,12 +265,16 @@ class LocalPlannerClient:
         }
         if self.think is not None:
             body["think"] = self.think
-        if json_mode:
+        if form:
+            from engine.schemas import for_ollama
+            body["format"] = for_ollama(form)                                    # (1.2.0) structured output
+        elif json_mode:
             body["format"] = "json"
         url = f"http://{host}:{self.ollama_port}/api/chat"
         self.calls_sent += 1
         sent_at = datetime.datetime.now().isoformat(timespec="seconds")
-        self.say(f"  [Local planner] {self.model} on {host}: {purpose or 'request'} (profile {self.profile.name}, "
+        self.say(f"  [Local planner]{' [PRACTICE]' if self.practice else ''} {self.model} on {host}: "
+                 f"{purpose or 'request'} (profile {self.profile.name}, "
                  f"thinking {'on' if self.think else 'off'}, up to {self.timeout:.0f} s) ...")
         started = time.monotonic()
         answer: Dict[str, Any] = {}
@@ -279,7 +307,8 @@ class LocalPlannerClient:
                    "try": 1, "seconds": secs, "system": system, "prompt": prompt, "thinking": thinking,
                    "reply": text, "finish_reason": finish, "prompt_tokens": p_tok, "output_tokens": o_tok,
                    "num_ctx": self.num_ctx, "num_predict": self.num_predict, "think": self.think,
-                   "options_used": self.options, "asked_temperature": temperature, "asked_max_tokens": max_tokens,
+                   "options_used": self.options, "prompt_alarm": alarm.level, "form": (form or {}).get("title", ""),
+                   "practice": self.practice, "asked_temperature": temperature, "asked_max_tokens": max_tokens,
                    "profile": self.profile.name, "profile_settings": self.profile.settings(),
                    "error": f"{error.kind}: {error.message}" if error else ""})
         if error is not None:

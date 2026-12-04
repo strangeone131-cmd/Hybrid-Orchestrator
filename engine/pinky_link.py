@@ -1,9 +1,13 @@
 r"""engine/pinky_link.py - part of the run engine (run_engine.py): finding Pinky (LAN, then Tailscale) and sending it one try.
 
-VERSION 1.1.0  (model check before a run, CR 45; 1.0.0 2026-11-28: split out of run_engine.py 1.6.0 word for word)
+VERSION 1.2.0  (practice mode, CR 55; 1.1.0 model check before a run, CR 45; 1.0.0 2026-11-28: split out of run_engine.py 1.6.0 word for word)
 
 CHANGELOG
 ---------
+1.2.0  2026-12-04  PRACTICE MODE (CR 55; roadmap.md section 39.11): when conductor_config.PRACTICE_SCRIPT is set (the
+                   Windows variable ORCHESTRATOR_PRACTICE), find_pinky() answers "practice", post_attempt() answers
+                   from the practice script (engine/practice_link.py) and check_coder_model() passes without asking
+                   Ollama. Nothing is sent to Pinky. With practice mode off (the normal case) nothing changed.
 1.1.0  2026-12-03  NEW check_coder_model() (CR 45, the user's request): before a run, ask Ollama on Pinky which model
                    is loaded (/api/ps); load the coder model with the worker's own settings if it is not; then read
                    how much of it Ollama reports on the graphics card (size_vram of size). 0% on the card = the
@@ -24,6 +28,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import conductor_config as cfg
+from engine import practice_link
 
 def _get_json(url: str, timeout: float) -> Dict[str, Any]:
     with urllib.request.urlopen(url, timeout=timeout) as resp:
@@ -31,6 +36,8 @@ def _get_json(url: str, timeout: float) -> Dict[str, Any]:
 
 def find_pinky(hosts, port: int, timeout: float) -> Tuple[Optional[str], str]:
     """Try each address in order. Returns (host, "") or (None, reason)."""
+    if practice_link.is_on():                                              # (1.2.0) practice mode: no Pinky
+        return practice_link.HOST, ""
     reasons = []
     for host in hosts:
         try:
@@ -46,6 +53,8 @@ def find_pinky(hosts, port: int, timeout: float) -> Tuple[Optional[str], str]:
 
 def post_attempt(host: str, port: int, payload: Dict[str, Any], timeout: float) -> Dict[str, Any]:
     """Send one try. Network trouble becomes an INFRA_ERROR answer (never an exception, except Ctrl+C)."""
+    if practice_link.is_on():                                              # (1.2.0) practice mode: the script answers
+        return practice_link.worker_answer(payload)
     req = urllib.request.Request(
         f"http://{host}:{port}/run_task",
         data=json.dumps(payload).encode("utf-8"),
@@ -88,6 +97,8 @@ def check_coder_model(hosts, ollama_port: int, model: str, num_ctx: int,
     """Before a run: is the coder model loaded, and is any of it on the graphics card?
     Returns (True, info line) or (False, the reason to stop). Only 0% on the card stops the run (the user's rule,
     2026-12-03): a big model such as Qwen 3.6 never fits the 12 GB card whole, so a partial share is normal."""
+    if practice_link.is_on():                                              # (1.2.0) practice mode: no Ollama
+        return True, f"{model}: PRACTICE MODE - no real model checked (script {practice_link.script_path().name})."
     host, ps, problems = None, None, []
     for h in hosts:
         try:

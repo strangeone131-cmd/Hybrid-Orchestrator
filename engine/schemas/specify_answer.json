@@ -1,0 +1,16 @@
+{
+  "title": "specify_answer",
+  "description": "The SPECIFY station's answer: one child filled in completely (roadmap.md 39.4).",
+  "type": "object",
+  "properties": {
+    "kind": {"type": "string", "enum": ["branch", "leaf"]},
+    "purpose": {"type": "string", "minLength": 1, "maxLength": 400},
+    "provides": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "needs": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "constraints": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "acceptance": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
+    "owned_classes": {"type": "array", "items": {"type": "string", "minLength": 1}}
+  },
+  "required": ["kind", "purpose", "provides", "needs", "constraints", "acceptance", "owned_classes"],
+  "additionalProperties": false
+}

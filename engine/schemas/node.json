@@ -1,0 +1,30 @@
+{
+  "title": "node",
+  "description": "One node of the tree, branch or leaf (roadmap.md 39.3). Stored in the data folder; this is only its shape.",
+  "type": "object",
+  "properties": {
+    "id": {"type": "string", "minLength": 1, "maxLength": 40},
+    "parent": {"type": ["string", "null"]},
+    "name": {"type": "string", "minLength": 1, "maxLength": 60},
+    "level": {"type": "integer"},
+    "kind": {"type": "string", "enum": ["branch", "leaf"]},
+    "purpose": {"type": "string", "minLength": 1, "maxLength": 400},
+    "contract": {
+      "type": "object",
+      "properties": {
+        "provides": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "needs": {"type": "array", "items": {"type": "string", "minLength": 1}}
+      },
+      "required": ["provides", "needs"],
+      "additionalProperties": false
+    },
+    "constraints": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "acceptance": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
+    "owned_classes": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "children": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "work_order": {"type": ["object", "null"]}
+  },
+  "required": ["id", "parent", "name", "level", "kind", "purpose", "contract", "constraints", "acceptance",
+               "owned_classes", "children", "work_order"],
+  "additionalProperties": false
+}

@@ -1,8 +1,9 @@
-# pinky/ - the worker's code (copy)
+# pinky/ - the worker's code (master)
 
-VERSION 1.0.0 (CR 52, 2026-12-03)
+VERSION 1.1.0 (CR 55, 2026-12-04)
 
 CHANGELOG
+- 1.1.0 2026-12-04 (CR 55): this folder is now the MASTER; Pinky is a client of it (the user's decision).
 - 1.0.0 2026-12-03 (CR 52): new. First copy of the worker's five files into the repository.
 
 ## What Pinky is
@@ -29,11 +30,12 @@ one attempt at a time.
 | warm_test_packages.py | one-off helper: puts the xUnit test packages into the local cache |
 | warm_window_pack.py | one-off helper: prepares the Windows Desktop pack so window classes can be built |
 
-## This folder is a COPY
+## This folder is the MASTER
 
-The master copy of these files lives on Pinky itself, where the worker service runs them. This folder is a
-copy so the code is kept on GitHub with the rest of the Orchestrator. The rule: every change request that
-changes a file on Pinky also copies it here and compares the two by hash before it is committed.
+From CR 55 (2026-12-04) this folder is the master copy of Pinky's code, the same as everything else in the
+repository. Pinky is a client: a change is made here first (through a change request), committed, and then
+copied to Pinky's worker folder, where the worker service runs it. After the copy the two are compared by
+hash. Nobody edits the files on Pinky directly.
 
-Not copied (they stay on Pinky only): the Python virtual environment, the backup folders and the
-command files used to operate the machine.
+Not kept here (they stay on Pinky only): the Python virtual environment, the backup folders and the
+command files used to operate the machine. No data is ever kept here: the repository is public.

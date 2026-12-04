@@ -1,0 +1,27 @@
+{
+  "title": "split_answer",
+  "description": "The SPLIT station's answer: all children of one branch, made together (roadmap.md 39.4).",
+  "type": "object",
+  "properties": {
+    "children": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 9,
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "maxLength": 60},
+          "purpose": {"type": "string", "minLength": 1, "maxLength": 300},
+          "provides": {"type": "array", "items": {"type": "string", "minLength": 1}},
+          "needs": {"type": "array", "items": {"type": "string", "minLength": 1}},
+          "owned_classes": {"type": "array", "items": {"type": "string", "minLength": 1}}
+        },
+        "required": ["name", "purpose", "provides", "needs", "owned_classes"],
+        "additionalProperties": false
+      }
+    },
+    "covers_all": {"type": "string", "minLength": 1, "maxLength": 400}
+  },
+  "required": ["children", "covers_all"],
+  "additionalProperties": false
+}
