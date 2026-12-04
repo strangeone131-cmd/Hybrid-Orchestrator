@@ -1,6 +1,6 @@
 r"""checker_trial.py - the KNOWN-FAULT TEST of the tree's checker (backlog B3; roadmap.md sections 38 item 4, 39.6).
 
-VERSION 1.2.0  (2026-12-04, CR 59; 1.1.0 CR 58; 1.0.0 CR 56)
+VERSION 1.4.0  (2026-12-04, CR 61; 1.3.0 CR 60; 1.2.0 CR 59; 1.1.0 CR 58; 1.0.0 CR 56)
 
 What it does
   Measures a checker BEFORE it is trusted. It sends a frozen set of planned parts (a "checker test set", DATA in
@@ -37,6 +37,14 @@ Usage (from C:\AI\Orchestrator\code):
                                                            shown and recorded (temperature, top_p, top_k, think,
                                                            num_predict, num_ctx, timeout). Real tree runs never take
                                                            it: they always use the list as it is.
+    python checker_trial.py --checker gemini-3.5-flash-lite --setting temperature=0.1 --setting max_tokens=8192
+                                                           (1.3.0) a GEMINI profile as the checker, for this trial
+                                                           only: a large cloud model on the same parts and the same
+                                                           form, to compare with the Pinky checkers. temperature and
+                                                           max_tokens must be given (in the profile or by --setting).
+                                                           Costs one Gemini request per check (36 for 3 repeats).
+    python checker_trial.py --no-code-rules                (1.4.0) every part goes to the checker, even one the
+                                                           code rules already fail (the model alone)
     python checker_trial.py --compare FILE_A FILE_B        two saved results side by side (file names from
                                                            data\checker_tests\results\, or full paths)
 A trial that ran to its end exits 0 whether or not the checker met the bar: missing the bar is a RESULT, not a
@@ -44,6 +52,20 @@ program fault. A machine problem (Pinky away, a failed model switch) STOPS the t
 
 CHANGELOG
 ---------
+1.4.0  2026-12-04  CR 61: the CODE RULES come first, as in a real tree (tree/inspection.escaped_text: escaped quote
+                   marks). A part the code rule fails is "caught by the code rule" (or a false alarm for a good
+                   part) and the checker is not asked, exactly as the tree would not ask it. --no-code-rules sends
+                   every part to the checker, to measure the model alone (as in the trials before CR 61). The
+                   result records which (code_rules) and the scorecard counts the code rule's answers.
+1.3.0  2026-12-04  CR 60 (the user: "let's see if a LARGE LLM passes"): a Gemini profile may be the checker IN THIS
+                   TRIAL ONLY (the tree's checker role stays on Pinky; the profile list is not changed). Same check
+                   call, same system text, prompt and answer form (sent to Gemini as its answer form, the way
+                   Ollama gets it), same seeds (sent as Gemini's seed), same judging. Gemini's own retries and
+                   spacing apply. A Gemini problem that is not the model's answer (no key, quota, network, Gemini
+                   down, a refused request) STOPS the trial like Pinky being away; an empty or blocked reply counts
+                   as not usable; a reply that hits max_tokens is a cut-off. No model switch and no digest for
+                   Gemini. --setting takes max_tokens (Gemini's reply cap). The scorecard names the reply cap of
+                   either kind and leaves out the window for Gemini.
 1.2.0  2026-12-04  CR 59 (the user's idea): --setting KEY=VALUE changes a profile's settings for one trial run, so a
                    setting (e.g. temperature) can be tried without a new profile in the list (named --setting because --set already
                    names the test set). The changed profile is
@@ -79,10 +101,12 @@ import conductor_config as cfg                         # noqa: E402
 import model_profiles as _MP                           # noqa: E402
 from engine import practice_link, schemas              # noqa: E402
 from local_planner_client import LocalPlannerClient, PlannerError   # noqa: E402
+import gemini_client as _GC                            # noqa: E402
 from tree import stations                              # noqa: E402
+from tree.inspection import escaped_text               # noqa: E402
 from tree.planner import MACHINE_KINDS, design_title   # noqa: E402
 
-TRIAL_VERSION = "1.2.0"
+TRIAL_VERSION = "1.4.0"
 SET_FORMAT = "orchestrator checker test 1"
 RESULT_FORMAT = "orchestrator checker trial result 1"
 TESTS_DIR = cfg.WORKSPACE_ROOT / "checker_tests"
@@ -92,6 +116,8 @@ BAR_KEYS = ("critical_min_share", "faults_caught_min", "false_alarms_max", "vali
             "cut_offs_max", "right_reason_min")
 CUT_KINDS = ("TRUNCATED", "CONTEXT_FULL", "PROMPT_TOO_LARGE")   # the question or the answer was cut off
 USABLE = ("caught", "missed", "correct", "false alarm")
+# (1.3.0) Gemini problems that are not the model's answer: the trial STOPS (every further call would fail the same way)
+GEMINI_STOP_KINDS = {"NO_KEY", "NO_SDK", "AUTH", "QUOTA", "NETWORK", "SERVER", "BAD_REQUEST", "MODEL_NOT_FOUND"}
 
 
 class TrialError(Exception):
@@ -229,7 +255,9 @@ def reason_hit(piece: Dict[str, Any], verdict: Any) -> bool:
 
 # ====================================================================================== the run
 def model_digest(client: LocalPlannerClient) -> str:
-    """The checker model's digest from Ollama's list (which build was tested). '' when not known."""
+    """The checker model's digest from Ollama's list (which build was tested). '' when not known (and for Gemini)."""
+    if not client.profile.is_local:
+        return ""
     try:
         tags = client.transport("GET", f"http://{client.find()}:{client.ollama_port}/api/tags", None, 15.0)
     except PlannerError:
@@ -240,8 +268,13 @@ def model_digest(client: LocalPlannerClient) -> str:
     return ""
 
 
+def code_rules(piece: Dict[str, Any]) -> List[str]:
+    """(1.4.0) The tree's code rules a part fails before any checker sees it (tree/inspection). [] = none."""
+    return [problem for _, problem in escaped_text(full_node(piece["node"]))]
+
+
 def run_trial(test_set: Dict[str, Any], client: LocalPlannerClient, repeats: int, only: Optional[List[str]] = None,
-              say=print) -> Dict[str, Any]:
+              say=print, use_code_rules: bool = True) -> Dict[str, Any]:
     """Every part x every seed, through the tree's real check call. Returns the result record (also when a machine
     problem stopped it: then 'stopped' holds the message)."""
     pieces = [p for p in test_set["pieces"] if not only or p["id"] in only]
@@ -265,7 +298,19 @@ def run_trial(test_set: Dict[str, Any], client: LocalPlannerClient, repeats: int
             last.clear()
             row = {"piece": p["id"], "seed": seed, "expect": p["expect"], "verdict": None, "answer": None,
                    "outcome": "", "note": "", "reason_hit": False, "cut_off": False, "seconds": None, "prompt_tokens": None,
-                   "reply_tokens": None}
+                   "reply_tokens": None, "code_rule": False}
+            found = code_rules(p) if use_code_rules else []
+            if found:                           # (1.4.0) as in the tree: the code rule fails it, no checker call
+                row["code_rule"] = True
+                row["verdict"] = "FAIL"
+                row["outcome"] = "caught" if p["expect"] == "FAIL" else "false alarm"
+                row["note"] = "caught by the code rule: " + "; ".join(found)
+                row["reason_hit"] = row["outcome"] == "caught" and any(
+                    str(k).lower() in " ".join(found).lower() for k in p.get("keywords") or [])
+                answers.append(row)
+                say(f"  {p['id']:<4} seed {seed}: the CODE RULE says FAIL -> {row['outcome']}"
+                    + (" (reason named)" if row["reason_hit"] else "") + f"; {row['note']}")
+                continue
             try:
                 verdict = stations.check(client, full_node(p["node"]), top_node(design_file, design_text),
                                          design_text=design_text, siblings=siblings(test_set, p))
@@ -277,7 +322,7 @@ def run_trial(test_set: Dict[str, Any], client: LocalPlannerClient, repeats: int
                 row["outcome"], row["note"] = "not usable", f"{e.kind}: {e.message}"
                 row["cut_off"] = e.kind in CUT_KINDS
             except PlannerError as e:
-                if e.kind in MACHINE_KINDS:
+                if e.kind in MACHINE_KINDS or e.kind in GEMINI_STOP_KINDS:
                     stopped = f"{e.kind}: {e.message}"
                     break
                 row["outcome"], row["note"] = "not usable", f"no answer ({e.kind}): {e.message}"
@@ -301,7 +346,7 @@ def run_trial(test_set: Dict[str, Any], client: LocalPlannerClient, repeats: int
     return {"format": RESULT_FORMAT, "trial_version": TRIAL_VERSION, "set": test_set["name"],
             "time": datetime.datetime.now().isoformat(timespec="seconds"), "practice": client.practice,
             "profile": client.profile.name, "profile_settings": client.profile.settings(), "model": client.model,
-            "model_digest": digest, "repeats": repeats, "only": only or [], "pieces_run": [p["id"] for p in pieces],
+            "model_digest": digest, "code_rules": use_code_rules, "repeats": repeats, "only": only or [], "pieces_run": [p["id"] for p in pieces],
             "bar": test_set["bar"], "stopped": stopped, "answers": answers,
             "expected": {p["id"]: p["expect"] for p in test_set["pieces"]},
             "critical": [p["id"] for p in test_set["pieces"] if p.get("critical")]}
@@ -339,6 +384,7 @@ def score(result: Dict[str, Any]) -> Dict[str, Any]:
                                  if str(a.get("note") or "").startswith("the checker said FAIL, its lines say PASS")),
            "overruled_pass": sum(1 for a in result["answers"]
                                  if str(a.get("note") or "").startswith("the checker said PASS, its lines say FAIL")),
+           "code_rule_answers": sum(1 for a in result["answers"] if a.get("code_rule")),
            "seconds_avg": (sum(seconds) / len(seconds)) if seconds else None,
            "prompt_tokens_max": max(tokens) if tokens else None, "reply_tokens_max": max(replies) if replies else None,
            "complete": False, "bar_lines": [], "bar_met": None}
@@ -372,6 +418,8 @@ def score(result: Dict[str, Any]) -> Dict[str, Any]:
 
 def print_scorecard(result: Dict[str, Any], say=print) -> Dict[str, Any]:
     s = score(result)
+    ps = result.get("profile_settings") or {}
+    cap = ps.get("num_predict") or ps.get("max_tokens")         # (1.3.0) Ollama's or Gemini's reply cap
     say("")
     say(f"SCORECARD  {result['set']}  checker {result['profile']} ({result['model']}"
         + (f", digest {result['model_digest'][:12]}" if result.get("model_digest") else "") + ")"
@@ -383,10 +431,15 @@ def print_scorecard(result: Dict[str, Any], say=print) -> Dict[str, Any]:
             f"{r['not usable']:>11}{r['reason']:>7}")
     say(f"  answers {s['answers']}, usable {s['usable_share']:.0%}, cut off {s['cut_offs']}"
         + (f", {s['seconds_avg']:.1f} s per check on average" if s["seconds_avg"] is not None else "")
-        + (f", largest prompt {s['prompt_tokens_max']} tokens of a {result['profile_settings'].get('num_ctx')}-token "
-           "window" if s["prompt_tokens_max"] else "")
-        + (f", largest reply {s['reply_tokens_max']} tokens of a {result['profile_settings'].get('num_predict')}-token "
-           "cap" if s["reply_tokens_max"] else ""))
+        + (f", largest prompt {s['prompt_tokens_max']} tokens"
+           + (f" of a {ps.get('num_ctx')}-token window" if ps.get("num_ctx") else "") if s["prompt_tokens_max"] else "")
+        + (f", largest reply {s['reply_tokens_max']} tokens"
+           + (f" of a {cap}-token cap" if cap else "") if s["reply_tokens_max"] else ""))
+    if s["code_rule_answers"]:
+        say(f"  {s['code_rule_answers']} of {s['answers']} answers came from the CODE RULES (the checker was not asked, "
+            "as in a real tree)")
+    elif result.get("code_rules") is False:
+        say("  code rules OFF (--no-code-rules): every part went to the checker")
     if s["overruled_fail"] or s["overruled_pass"]:
         say(f"  checker's word against its lines: FAIL by the checker, PASS by its lines {s['overruled_fail']} of "
             f"{s['answers']}; PASS by the checker, FAIL by its lines {s['overruled_pass']} of {s['answers']}")
@@ -462,7 +515,7 @@ def compare(a: Dict[str, Any], b: Dict[str, Any], say=print) -> None:
 
 # ====================================================================================== command line
 SET_KEYS = {"temperature": float, "top_p": float, "top_k": int, "num_predict": int, "num_ctx": int, "timeout": float,
-            "think": "think"}
+            "think": "think", "max_tokens": int}
 
 
 def apply_set(profile, values: List[str]):
@@ -509,7 +562,81 @@ def file_part(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", name)
 
 
-def make_client(profile, log_path: Path) -> LocalPlannerClient:
+class GeminiCheckerDoor:
+    """(1.3.0) A Gemini profile as the checker, for the TRIAL ONLY. It answers the same calls as LocalPlannerClient
+    (generate / generate_json with the answer form; .options["seed"]; .profile, .model, .practice, .log_path), and
+    Gemini's errors come back as PlannerError, so run_trial and tree/stations.check treat it like Pinky's door.
+    The answer form goes to Gemini as its answer form (response_json_schema), the seed as Gemini's seed."""
+
+    def __init__(self, profile, log_path: Path, transport=None, say=print, sleep=None):
+        if profile.temperature is None or profile.max_tokens is None:
+            raise TrialError(f"The Gemini profile {profile.name} needs a temperature and a reply cap for a trial: "
+                             "add --setting temperature=0.1 --setting max_tokens=8192 (or put them in the profile).")
+        self.profile = profile
+        self.log_path = Path(log_path)
+        self.options: Dict[str, Any] = {}
+        self.practice = False
+        self.door = "gemini checker (trial only)"
+        self.form_field = "response_json_schema" if transport is not None else form_field()
+        kw = {"sleep": sleep} if sleep is not None else {}
+        try:
+            self.gem = _GC.GeminiClient(model=profile.model, spacing=profile.spacing, transport=transport,
+                                        log_path=self.log_path, say=say, **kw)
+        except _GC.GeminiError as e:
+            raise PlannerError(e.kind, e.message)
+
+    @property
+    def model(self) -> str:
+        return self.profile.model
+
+    def generate(self, system: str, prompt: str, purpose: str = "", json_mode: bool = True,
+                 temperature: Optional[float] = None, max_tokens: Optional[int] = None,
+                 form: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        extra: Dict[str, Any] = {}
+        if form:
+            extra[self.form_field] = schemas.for_ollama(form)
+        if self.options.get("seed") is not None:
+            extra["seed"] = int(self.options["seed"])
+        self.gem.transport.extra_config = extra
+        try:
+            return self.gem.generate(system, prompt, purpose=purpose, json_mode=json_mode,
+                                     temperature=self.profile.temperature, max_tokens=self.profile.max_tokens)
+        except _GC.GeminiError as e:
+            raise PlannerError(e.kind, e.message)
+        finally:
+            self.gem.transport.extra_config = {}
+
+    def generate_json(self, system: str, prompt: str, purpose: str = "", **kw) -> Any:
+        out = self.generate(system, prompt, purpose=purpose, json_mode=True, **kw)
+        text = _GC._strip_fences(out["text"])
+        try:
+            return json.loads(text)
+        except ValueError as e:
+            raise PlannerError("BAD_JSON", f"The reply is not valid JSON ({e}). Start of reply: {text[:200]!r}")
+
+
+def form_field() -> str:
+    """(1.3.0) The google-genai setting that takes a plain answer form. Newer packages have response_json_schema;
+    older ones only response_schema. Raises TrialError when neither is there."""
+    try:
+        from google.genai import types as gtypes
+        fields = set(getattr(gtypes.GenerateContentConfig, "model_fields", {}) or {})
+    except Exception as e:
+        raise TrialError(f"The google-genai package cannot be read ({type(e).__name__}: {e}); "
+                         "install it with: pip install google-genai")
+    for name in ("response_json_schema", "response_schema"):
+        if name in fields:
+            return name
+    raise TrialError("This google-genai package cannot take an answer form; update it with: "
+                     "pip install --upgrade google-genai")
+
+
+def make_client(profile, log_path: Path):
+    if not profile.is_local:                           # (1.3.0) a Gemini checker, trial only
+        if practice_link.is_on():
+            raise TrialError("Practice mode has no Gemini stand-in: a Gemini checker would send real requests. "
+                             "Turn practice mode off or pick a Pinky profile.")
+        return GeminiCheckerDoor(profile, log_path)
     import tree_plan                                   # its switch step is the one the tree uses
     client = LocalPlannerClient(profile=profile, log_path=log_path)
     client.switch = tree_plan.switch_step(profile)     # once, before the first call
@@ -525,6 +652,8 @@ def main(argv=None) -> int:
     ap.add_argument("--list", action="store_true", help="show the test set and the bar; send nothing")
     ap.add_argument("--setting", dest="set_values", action="append", default=[], metavar="KEY=VALUE",
                     help="(trial only) change one setting of the checker profile for this run, e.g. temperature=1.0")
+    ap.add_argument("--no-code-rules", action="store_true",
+                    help="(1.4.0) send every part to the checker, even one the code rules already fail")
     ap.add_argument("--compare", nargs=2, metavar=("FILE_A", "FILE_B"), help="two saved results side by side")
     args = ap.parse_args(argv[1:] if argv else None)
     print(f"checker_trial {TRIAL_VERSION}")
@@ -546,14 +675,14 @@ def main(argv=None) -> int:
             return 1
         try:
             overrides = {"checker": [args.checker]} if args.checker.strip() else {}
-            _MP.check_use(cfg.MODEL_PROFILES, overrides, ("checker",))
-            profile = cfg.MODEL_PROFILES.one("checker", overrides)
+            named = cfg.MODEL_PROFILES.profile(args.checker.strip()) if args.checker.strip() else None
+            if named is not None and named.provider == "gemini":
+                profile = named                        # (1.3.0) trial only: the checker ROLE stays on Pinky
+            else:
+                _MP.check_use(cfg.MODEL_PROFILES, overrides, ("checker",))
+                profile = cfg.MODEL_PROFILES.one("checker", overrides)
         except _MP.ProfileError as e:
             print(f"[STOP] {e}")
-            return 1
-        if not profile.is_local:
-            print(f"[STOP] The profile {profile.name} is a {profile.provider} profile; the tree's checker runs on "
-                  "Pinky (an ollama profile).")
             return 1
         profile, changes = apply_set(profile, args.set_values)
     except TrialError as e:
@@ -568,8 +697,16 @@ def main(argv=None) -> int:
               f"{', '.join(f'{k}={str(v).lower() if isinstance(v, bool) or v is None else v}' for k, v in changes.items())}")
     print(f"Repeats: {args.repeats} (seeds 1 to {args.repeats})" + (f"; only {', '.join(only)}" if only else ""))
     stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M%S")
-    client = make_client(profile, RESULTS_DIR / f"{test_set['name']}_{file_part(profile.name)}_{stamp}_prompts.jsonl")
-    result = run_trial(test_set, client, args.repeats, only)
+    try:
+        client = make_client(profile, RESULTS_DIR / f"{test_set['name']}_{file_part(profile.name)}_{stamp}_prompts.jsonl")
+    except (TrialError, PlannerError) as e:
+        print(f"[STOP] {e}")
+        return 1
+    if not profile.is_local:
+        print("GEMINI CHECKER (trial only): every check is one request to Google's Gemini; nothing is sent to Pinky.")
+    if args.no_code_rules:
+        print("Code rules OFF for this trial (--no-code-rules): every part goes to the checker.")
+    result = run_trial(test_set, client, args.repeats, only, use_code_rules=not args.no_code_rules)
     result["settings_set"] = changes
     path = save(result)
     print_scorecard(result)

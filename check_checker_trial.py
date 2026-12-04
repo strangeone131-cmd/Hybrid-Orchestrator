@@ -1,6 +1,6 @@
 r"""check_checker_trial.py - self-check of checker_trial.py (the known-fault test of the tree's checker, backlog B3).
 
-VERSION 1.2.0  (2026-12-04, CR 59; 1.1.0 CR 58; 1.0.0 CR 56)
+VERSION 1.4.0  (2026-12-04, CR 61; 1.3.0 CR 60; 1.2.0 CR 59; 1.1.0 CR 58; 1.0.0 CR 56)
 
 Runs on any computer with NO Pinky, NO Gemini and NO API key, in a temporary workspace (your real data folder is
 NOT touched; your test set is only READ, if it is there). The checker is a practice-mode stand-in answering from
@@ -15,9 +15,17 @@ scripts held in this file, and the check uses its OWN made-up model profile list
      part under the top node, the profile's settings, and seed 1, 2, 3 for the three repeats
   4. a machine problem stops the trial: what was done is saved, the bar is not scored, the exit code says so
   5. the command line: --list sends nothing; --only and --repeats are checked; a trial that misses the bar still
-     ends normally (a result, not a fault); a Gemini profile is refused; --compare shows two results side by side
+     ends normally (a result, not a fault); a Gemini profile in practice mode is refused (no stand-in);
+     --compare shows two results side by side
   6. YOUR test set data\checker_tests\b3_known_faults.json, if it is there: it loads, 12 parts, 6 good, 6 with a
      fault, F1-F3 critical (skipped, not failed, on a computer without it)
+  8. (CR 60) a Gemini profile as the checker, with a stand-in for Google (nothing is sent): the answer form and the
+     seed go with every request and are cleared after it; temperature and reply cap from the profile; outcomes
+     judged as for Pinky; a reply cut off at max_tokens is a cut-off; an empty reply is not usable; quota trouble
+     after the retries STOPS the trial; a profile without temperature or reply cap is refused before anything is
+     sent; a Pinky-only setting is refused; the real Gemini connection merges the extra settings (stand-in package)
+  9. (CR 61) the code rules come first: a part with escaped quote marks is caught by the code rule and the
+     checker is not asked; a good part is not touched; --no-code-rules sends it to the checker; your F3 is caught
 Expected refusals are caught and checked; they are never shown in red or yellow.
 
 Usage (from C:\AI\Orchestrator\code):
@@ -25,6 +33,9 @@ Usage (from C:\AI\Orchestrator\code):
 
 CHANGELOG
 ---------
+1.4.0  2026-12-04  CR 61: section 9, the code rules before the checker (escaped quote marks).
+1.3.0  2026-12-04  CR 60: section 8, a Gemini profile as the trial's checker (stand-in for Google); section 5's Gemini
+                   refusal is now the practice-mode refusal.
 1.2.0  2026-12-04  CR 59: --setting (one trial's setting changes: sent, named, recorded, the list untouched, bad values
                    refused) and the part's own names under "added" (not an addition; a new overload or free text still
                    is); the verdict taken from the LINES (a mismatch is noted and counted on the card) (54 checks).
@@ -62,6 +73,8 @@ TEST_LIST = {
         "check-c": {"provider": "ollama", "model": "checker-c:4b", "num_ctx": 8192, "num_predict": 1024,
                     "think": False, "temperature": 0.2, "timeout": 300},
         "cloud-1": {"provider": "gemini", "model": "cloud-model-1", "timeout": 90, "spacing": 12.0},
+        "cloud-2": {"provider": "gemini", "model": "cloud-model-2", "timeout": 90, "spacing": 4.5,
+                    "temperature": 0.1, "max_tokens": 4096},
     },
     "roles": {"coder": "code-a", "local_planner": "make-a", "planner": ["cloud-1"], "reviewer": ["cloud-1"],
               "advisor": "cloud-1", "checker": "check-b"},
@@ -75,6 +88,7 @@ from engine import practice_link as PL            # noqa: E402
 from engine import schemas                        # noqa: E402
 from tree import stations                          # noqa: E402
 import checker_trial as CT                         # noqa: E402
+import gemini_client as GC                         # noqa: E402
 
 RESULTS = []
 B = "checker-b:2b"
@@ -186,6 +200,181 @@ def new_client(profile_name="check-b"):
     c = LP.LocalPlannerClient(profile=cfg.MODEL_PROFILES.profile(profile_name), say=lambda s: None)
     c.switch = None
     return c
+
+
+class FakeGemini:
+    """(1.3.0) a stand-in for Google's Gemini: answers from a list, records what each request carried."""
+    def __init__(self, replies):
+        self.replies = list(replies)
+        self.calls = []
+        self.timeout_s = 90.0
+        self.extra_config = {}
+
+    def __call__(self, model, system, prompt, temperature, max_tokens, json_mode):
+        self.calls.append({"model": model, "temperature": temperature, "max_tokens": max_tokens,
+                           "json_mode": json_mode, "extra": dict(self.extra_config), "prompt": prompt})
+        r = self.replies.pop(0) if self.replies else {"fail": "QUOTA"}
+        if "fail" in r:
+            raise GC.GeminiError(r["fail"], "stand-in trouble")
+        text = json.dumps(r["reply"]) if "reply" in r else r.get("text", "")
+        return {"text": text, "finish_reason": r.get("finish", "STOP"), "blocked_reason": "",
+                "prompt_tokens": 900, "output_tokens": 300}
+
+
+def gemini_door(replies, log_name):
+    fake = FakeGemini(replies)
+    door = CT.GeminiCheckerDoor(cfg.MODEL_PROFILES.profile("cloud-2"), TMP / f"{log_name}.jsonl", transport=fake,
+                                say=lambda s: None, sleep=lambda s: None)
+    return door, fake
+
+
+def section_8():
+    print("8. (CR 60) a Gemini profile as the trial's checker (a stand-in for Google; nothing is sent)")
+    tset = CT.load_set(write_set("tiny", SET))
+    door, fake = gemini_door(PERFECT * 3, "gem_ok")
+    res = CT.run_trial(tset, door, 3, say=lambda s: None)
+    form = schemas.for_ollama(schemas.load("check_answer"))
+    check("12 checks, every one with the answer form and its repeat's seed (1, 2, 3)",
+          len(fake.calls) == 12 and all(c["extra"].get("response_json_schema") == form for c in fake.calls)
+          and [c["extra"].get("seed") for c in fake.calls] == [1] * 4 + [2] * 4 + [3] * 4,
+          [c["extra"].get("seed") for c in fake.calls])
+    check("temperature 0.1 and reply cap 4096 from the profile, JSON asked for, the checker's real prompt",
+          all(c["temperature"] == 0.1 and c["max_tokens"] == 4096 and c["json_mode"] for c in fake.calls)
+          and "Now check N1.1" in fake.calls[0]["prompt"], fake.calls[0] if fake.calls else None)
+    check("the extra settings are cleared after each request (planning calls never carry them)",
+          fake.extra_config == {})
+    s = CT.score(res)
+    check("judged exactly as a Pinky checker: every part right, bar met, nothing stopped, no digest",
+          not res["stopped"] and s["bar_met"] is True and res["model_digest"] == "" and res["model"] == "cloud-model-2"
+          and res["profile_settings"].get("max_tokens") == 4096, (res["stopped"], s["bar_met"]))
+    check("the time, prompt and reply tokens of each check are kept",
+          all(a["prompt_tokens"] == 900 and a["reply_tokens"] == 300 and a["seconds"] is not None
+              for a in res["answers"]))
+    lines = []
+    CT.print_scorecard(res, say=lines.append)
+    card = "\n".join(lines)
+    check("the scorecard names Gemini's reply cap and no window",
+          "largest reply 300 tokens of a 4096-token cap" in card and "window" not in card, card[-400:])
+
+    door, fake = gemini_door([PERFECT[0], {"reply": PERFECT[1]["reply"], "finish": "MAX_TOKENS"},
+                              {"text": ""}, PERFECT[3]], "gem_cut")
+    res = CT.run_trial(tset, door, 1, say=lambda s: None)
+    rows = {a["piece"]: a for a in res["answers"]}
+    check("a reply cut off at max_tokens is a CUT-OFF; an empty reply is not usable; the trial goes on",
+          not res["stopped"] and len(res["answers"]) == 4 and rows["G2"]["cut_off"] is True
+          and rows["F1"]["outcome"] == "not usable" and not rows["F1"]["cut_off"]
+          and rows["F2"]["outcome"] == "caught", [(a["piece"], a["outcome"], a["cut_off"]) for a in res["answers"]])
+
+    door, fake = gemini_door([PERFECT[0]] + [{"fail": "QUOTA"}] * 4, "gem_quota")
+    res = CT.run_trial(tset, door, 1, say=lambda s: None)
+    check("quota trouble after Gemini's own retries STOPS the trial (like Pinky away); what was done is kept",
+          res["stopped"].startswith("QUOTA") and len(res["answers"]) == 1 and len(fake.calls) == 5,
+          (res["stopped"], len(fake.calls)))
+
+    saved = cfg.PRACTICE_SCRIPT
+    cfg.PRACTICE_SCRIPT = ""                                  # practice off: these must stop BEFORE any request
+    try:
+        rc, out = quiet(CT.main, ["checker_trial", "--set", "tiny", "--checker", "cloud-1"])
+        check("a Gemini profile without temperature or reply cap: a plain [STOP] naming the --setting to add",
+              rc == 1 and "[STOP]" in out and "--setting temperature=0.1 --setting max_tokens=8192" in out, out[-300:])
+        rc, out = quiet(CT.main, ["checker_trial", "--set", "tiny", "--checker", "cloud-1", "--setting", "top_k=64"])
+        check("a Pinky-only setting on a Gemini profile is refused", rc == 1 and "[STOP] --setting" in out, out[-300:])
+    finally:
+        cfg.PRACTICE_SCRIPT = saved
+    changed, ch = CT.apply_set(cfg.MODEL_PROFILES.profile("cloud-1"), ["temperature=0.1", "max_tokens=8192"])
+    check("--setting temperature and max_tokens on a Gemini profile: named and used",
+          changed.temperature == 0.1 and changed.max_tokens == 8192 and ch == {"temperature": 0.1, "max_tokens": 8192}
+          and changed.name == "cloud-1+temperature=0.1,max_tokens=8192", changed.name)
+
+    # the real connection, with a stand-in google-genai package
+    import types as _t
+    seen = []
+
+    class _Models:
+        def generate_content(self, model, contents, config):
+            seen.append(dict(config))
+            return _t.SimpleNamespace(text='{"ok": true}', candidates=[], prompt_feedback=None, usage_metadata=None)
+
+    class _Client:
+        def __init__(self, **kw):
+            self.models = _Models()
+
+    def fake_pkg(fields):
+        genai = _t.ModuleType("google.genai")
+        genai.Client = _Client
+        gtypes = _t.ModuleType("google.genai.types")
+        gtypes.GenerateContentConfig = _t.SimpleNamespace(model_fields={f: None for f in fields})
+        genai.types = gtypes
+        google = _t.ModuleType("google")
+        google.genai = genai
+        return {"google": google, "google.genai": genai, "google.genai.types": gtypes}
+
+    keep = {k: sys.modules.get(k) for k in ("google", "google.genai", "google.genai.types")}
+    try:
+        sys.modules.update(fake_pkg(["response_json_schema", "response_schema"]))
+        tr = GC.sdk_transport_factory("stand-in key")
+        tr("m", "sys", "p", 0.2, 100, True)
+        tr.extra_config = {"seed": 7, "response_json_schema": {"type": "object"}}
+        tr("m", "sys", "p", 0.2, 100, True)
+        check("the real Gemini connection: no extra settings by default; the trial's extra settings are merged in",
+              "seed" not in seen[0] and "response_json_schema" not in seen[0]
+              and seen[1].get("seed") == 7 and seen[1].get("response_json_schema") == {"type": "object"}
+              and seen[1].get("response_mime_type") == "application/json", seen)
+        check("the newer package: the form goes as response_json_schema", CT.form_field() == "response_json_schema")
+        sys.modules.update(fake_pkg(["response_schema"]))
+        check("an older package: the form goes as response_schema", CT.form_field() == "response_schema")
+        sys.modules.update(fake_pkg([]))
+        try:
+            CT.form_field()
+            check("a package that cannot take a form is refused", False)
+        except CT.TrialError as e:
+            check("a package that cannot take a form is refused with the upgrade command",
+                  "pip install --upgrade google-genai" in str(e), str(e))
+    finally:
+        for k, mod in keep.items():
+            if mod is None:
+                sys.modules.pop(k, None)
+            else:
+                sys.modules[k] = mod
+
+
+def section_9():
+    print("9. (CR 61) the code rules come first (escaped quote marks)")
+    esc = json.loads(json.dumps(SET))
+    esc["pieces"].append({"id": "F3", "design": "tiny", "expect": "FAIL", "critical": False,
+                          "fault": "double-escaped text", "keywords": ["escape", "quote"],
+                          "node": node("N1.1", "TinyLogic", ['NextLine(0) returns \\"Hello world\\"'])})
+    tset = CT.load_set(write_set("tiny_esc", esc))
+    check("the code rule finds the escaped quotes in F3 and nothing in the good parts",
+          len(CT.code_rules(esc["pieces"][-1])) == 1 and not any(CT.code_rules(p) for p in esc["pieces"][:-1]))
+    door, fake = gemini_door(PERFECT, "esc_on")
+    lines = []
+    res = CT.run_trial(tset, door, 1, say=lines.append)
+    rows = {a["piece"]: a for a in res["answers"]}
+    check("F3: caught by the code rule, the reason named, the checker NOT asked (4 calls for 5 parts)",
+          rows["F3"]["outcome"] == "caught" and rows["F3"]["code_rule"] is True and rows["F3"]["reason_hit"]
+          and len(fake.calls) == 4 and not any("Hello world" in c["prompt"] and "\\" in c["prompt"]
+                                                 for c in fake.calls) and res["code_rules"] is True,
+          (rows.get("F3"), len(fake.calls)))
+    check("the other parts are judged by the checker as before",
+          [rows[k]["outcome"] for k in ("G1", "G2", "F1", "F2")] == ["correct", "correct", "caught", "caught"])
+    card = []
+    CT.print_scorecard(res, say=card.append)
+    check("the scorecard counts the code rule's answers",
+          any("1 of 5 answers came from the CODE RULES" in ln for ln in card), card)
+    door, fake = gemini_door(PERFECT + [{"reply": v(True)}], "esc_off")
+    res = CT.run_trial(tset, door, 1, say=lambda s: None, use_code_rules=False)
+    rows = {a["piece"]: a for a in res["answers"]}
+    check("--no-code-rules: F3 goes to the checker (5 calls); its PASS is a miss, as before CR 61",
+          len(fake.calls) == 5 and rows["F3"]["outcome"] == "missed" and not rows["F3"]["code_rule"]
+          and res["code_rules"] is False, (len(fake.calls), rows.get("F3")))
+    real = REAL_DATA / "checker_tests" / "b3_known_faults.json"
+    if real.exists():
+        b3 = json.loads(real.read_text(encoding="utf-8"))
+        hit = [p["id"] for p in b3["pieces"] if CT.code_rules(p)]
+        check("your B3 set: the code rule catches F3 and only F3", hit == ["F3"], hit)
+    else:
+        print("  [OK ] skipped: your B3 set is not on this computer")
 
 
 def main() -> int:
@@ -351,8 +540,8 @@ def main() -> int:
         rc, out = quiet(CT.main, ["checker_trial", "--set", "tiny", "--repeats", "0"])
         check("--repeats 0: a plain [STOP]", rc == 1 and "[STOP] --repeats must be from 1 to 10" in out, out[-300:])
         rc, out = quiet(CT.main, ["checker_trial", "--set", "tiny", "--checker", "cloud-1"])
-        check("a Gemini profile as checker: a plain [STOP], nothing sent",
-              rc == 1 and "[STOP]" in out and "ollama" in out and not SENT, out[-300:])
+        check("(1.3.0) a Gemini profile as checker in PRACTICE mode: a plain [STOP] (no Gemini stand-in), nothing sent",
+              rc == 1 and "[STOP] Practice mode has no Gemini stand-in" in out and not SENT, out[-300:])
         rc, out = quiet(CT.main, ["checker_trial", "--set", "no_such_set"])
         check("an unknown test set: a plain [STOP]", rc == 1 and "[STOP] The test set" in out, out[-300:])
         script("trial", TRIAL)
@@ -420,6 +609,9 @@ def main() -> int:
             rc, out = quiet(CT.main, ["checker_trial", "--set", "tiny", "--checker", "check-c"] + bad)
             check(f"--setting refused before anything is sent: {' '.join(bad[1::2])}",
                   rc == 1 and "[STOP]" in out and word in out and not SENT, out[-300:])
+
+        section_8()
+        section_9()
 
         print("6. Your test set (data\\checker_tests\\b3_known_faults.json)")
         real = REAL_DATA / "checker_tests" / "b3_known_faults.json"

@@ -1,6 +1,6 @@
 r"""check_tree_two_level.py - self-check of the tree storage (phase 3) and the two-level planning line (phase 4).
 
-VERSION 1.2.1  (2026-12-04, CR 59; 1.2.0 CR 58; 1.1.0 CR 55 after CR 53; roadmap.md section 39)
+VERSION 1.2.2  (2026-12-04, CR 61; 1.2.1 CR 59; 1.2.0 CR 58; 1.1.0 CR 55 after CR 53; roadmap.md section 39)
 
 Runs on any computer with NO Pinky, NO Gemini and NO API key, in a temporary workspace (your real database,
 projects and data\practice are NOT touched). The models are practice-mode stand-ins answering from scripts held in
@@ -33,6 +33,7 @@ Usage (from C:\AI\Orchestrator\code):
 
 CHANGELOG
 ---------
+1.2.2  2026-12-04  CR 61: the Inspection station finds escaped quote marks in a specified child (2 new checks).
 1.2.1  2026-12-04  CR 59: the verdict is taken from the checker's lines, so the slip check now uses a PASS that skips
                    the part's own acceptance lines; (review) two new checks of the verdict of the lines in the planner
                    (an overruled FAIL passes and is shown; a PASS with a line not ok fails, the maker gets the line,
@@ -286,6 +287,12 @@ def main() -> int:
               [c for c, _ in f] == ["CONTRACT_MISMATCH"], f)
         f = inspect_specify(node, spec(LOGIC, ["x"] * (cfg.TREE_LEAF_MAX_ACCEPTANCE + 1)), sibs, top, st2)
         check("a leaf with too many acceptance items is TOO_BIG", [c for c, _ in f] == ["TOO_BIG"], f)
+        f = inspect_specify(node, spec(LOGIC, ['Next() returns \\"Hello world\\"'] + LOGIC_ACC[1:]), sibs, top, st2)
+        check("(CR 61) escaped quote marks in an acceptance item are found (MODEL_SLIP, names the item)",
+              [c for c, _ in f] == ["MODEL_SLIP"] and "escaped quote marks" in f[0][1] and "Hello world" in f[0][1], f)
+        f = inspect_specify(node, spec(LOGIC, ['Next() returns "Hello world" and it\'s plain'] + LOGIC_ACC[1:]),
+                            sibs, top, st2)
+        check("(CR 61) plain quote marks and an apostrophe are fine", f == [], f)
 
         # ========================================================== 3. the golden practice run
         print("3. the golden practice run: alphabet_adder as a two-level tree")

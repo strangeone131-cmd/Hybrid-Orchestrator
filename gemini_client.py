@@ -1,6 +1,6 @@
 r"""gemini_client.py - ZenBook Conductor: the ONLY way the conductor talks to Gemini (Party 2).
 
-VERSION 1.3.2  (harness -> orchestrator, CR 48; 1.3.1 help text for the new folder layout, CR 22; per-model spacing; 1.1.0 was milestone 6)
+VERSION 1.4.0  (CR 60: extra request settings for the checker trial; 1.3.2 harness -> orchestrator, CR 48; 1.3.1 help text for the new folder layout, CR 22; per-model spacing; 1.1.0 was milestone 6)
 
 Rules built in
   * SPACING IS MEASURED SEND-TO-SEND, PER MODEL: a call is never sent less than the model's spacing
@@ -41,6 +41,9 @@ Command line (from C:\AI\Orchestrator\code):
 
 CHANGELOG
 ---------
+1.4.0  2026-12-04  CR 60: the real connection takes EXTRA request settings (transport.extra_config, empty by
+                   default), so checker_trial.py can send the answer form and a seed to Gemini. Nothing else
+                   sets them: planning, review and advice calls are sent exactly as before.
 1.3.2  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
                    text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
                    entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
@@ -76,7 +79,7 @@ if str(HERE) not in sys.path:
 
 import conductor_config as cfg
 
-CLIENT_VERSION = "1.3.2"
+CLIENT_VERSION = "1.4.0"
 RETRY_WAITS = (15.0, 30.0, 60.0)        # seconds before retry 1, 2, 3 (429 / 5xx / network only)
 REQUEST_TIMEOUT_S = float(getattr(cfg, "GEMINI_DEFAULT_TIMEOUT", 120.0))   # one Gemini call (default)
 
@@ -150,6 +153,7 @@ def sdk_transport_factory(api_key: str) -> Callable[..., Dict[str, Any]]:
                                   "system_instruction": system}
         if json_mode:
             config["response_mime_type"] = "application/json"
+        config.update(getattr(transport, "extra_config", None) or {})     # (1.4.0) checker trial only
         try:
             resp = client.models.generate_content(model=model, contents=prompt, config=config)
         except Exception as e:
@@ -197,6 +201,7 @@ def sdk_transport_factory(api_key: str) -> Callable[..., Dict[str, Any]]:
             "output_tokens": int(getattr(usage, "candidates_token_count", 0) or 0) if usage else 0,
         }
     transport.timeout_s = REQUEST_TIMEOUT_S     # set by GeminiClient before each call
+    transport.extra_config = {}                 # (1.4.0) extra request settings; only checker_trial.py sets them
     return transport
 
 

@@ -1,6 +1,6 @@
 r"""tree/inspection.py - the INSPECTION station: code checks of a split and of a specified node (no model).
 
-VERSION 1.0.0  (2026-12-04, CR 55; roadmap.md section 39.4 - the QUALITY GATE)
+VERSION 1.1.0  (2026-12-04, CR 61; 1.0.0 CR 55; roadmap.md section 39.4 - the QUALITY GATE)
 
 Each function returns a list of (reason_code, problem) pairs; [] means the piece passes the gate. The reason codes
 come from engine/reason_codes.py, so a failure is routed the same way wherever it is found.
@@ -16,16 +16,22 @@ What code can check (the rest is the checker's job):
   * no class is owned twice, among the siblings or against the registry (DUPLICATE_CLASS)
   * a specified child keeps what the split gave it: all its PROVIDES and the same owned classes (CONTRACT_MISMATCH,
     NOT_OWNER)
+  * (1.1.0) ESCAPED TEXT: a backslash right before a quote mark (\" or \') in the purpose, a constraint or an
+    acceptance item. The program would show the backslash and the quote marks, not the text (the real fault of
+    2026-11-29 that every check passed; B3 part F3, missed by every model tried). (MODEL_SLIP)
   * size: a leaf owns at most TREE_LEAF_MAX_CLASSES classes and has at most TREE_LEAF_MAX_ACCEPTANCE acceptance
     items (TOO_BIG). These are first, simple measures; cyclomatic complexity comes with the code (phase 7).
 
 CHANGELOG
 ---------
+1.1.0  2026-12-04  CR 61: escaped_text() - the code rule for double-escaped text (B3 part F3: Gemma, Qwen and Gemini
+                   3.5 Flash Lite all missed it, 0 of 3 each); inspect_specify() runs it on every specified node.
 1.0.0  2026-12-04  new (CR 55): phase 4 of the tree redesign. Review fix before CR 55: a need on a SIBLING's class
                    (e.g. 'AlphabetWindow.Close()') is met only by what that sibling provides; before, the class
                    being in the registry was enough, so Specify could need a method nobody provides.
 """
 
+import re
 from typing import Any, Dict, List, Tuple
 
 import conductor_config as cfg
@@ -33,6 +39,22 @@ from engine import schemas
 from tree.storage import TreeStore, key
 
 Finding = Tuple[str, str]
+ESCAPED_QUOTE = re.compile(r"\\+[\"']")          # (1.1.0) one or more backslashes right before a quote mark
+
+
+def escaped_text(node: Dict[str, Any]) -> List[Finding]:
+    """(1.1.0) Escaped quote marks in the node's own words: the shown text would keep the backslashes and quotes."""
+    found: List[Finding] = []
+    lines = [("purpose", node.get("purpose") or "")]
+    lines += [("constraint", t) for t in node.get("constraints") or []]
+    lines += [("acceptance item", t) for t in node.get("acceptance") or []]
+    for where, text in lines:
+        m = ESCAPED_QUOTE.search(str(text))
+        if m:
+            found.append(("MODEL_SLIP", f"escaped quote marks ({m.group(0)}) in the {where} '{str(text)[:80]}': the "
+                                        "program would show the backslash and the quote marks, not the text; write "
+                                        "the text plainly"))
+    return found
 
 
 def _class_of(name: str) -> str:
@@ -104,6 +126,7 @@ def inspect_specify(node: Dict[str, Any], answer: Any, siblings: List[Dict[str, 
     for need in answer["needs"]:
         if not _met(need, offered, store, sibling_classes):
             found.append(("CONTRACT_MISMATCH", f"it needs '{need}', which nobody provides"))
+    found += escaped_text(answer)                                    # (1.1.0)
     if answer["kind"] == "leaf":
         if len(answer["owned_classes"]) > int(cfg.TREE_LEAF_MAX_CLASSES):
             found.append(("TOO_BIG", f"a leaf owning {len(answer['owned_classes'])} classes (at most "
