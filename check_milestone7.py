@@ -1,7 +1,7 @@
 r"""check_milestone7.py - self-check of the Gemini advice between rounds (run_engine.py 1.3.0), with a STAND-IN
 Gemini and a stand-in Pinky. No API key is used, nothing is sent anywhere.
 
-VERSION 1.0.2  (harness -> orchestrator, CR 48; 1.0.1 help text for the new folder layout, CR 22; milestone 7)
+VERSION 1.0.3  (model texts harness -> orchestrator, CR 50; 1.0.2 harness -> orchestrator, CR 48; 1.0.1 help text for the new folder layout, CR 22; milestone 7)
 
 Runs in a temporary workspace (its own database and folders); your real database and projects are NOT touched.
 
@@ -23,6 +23,9 @@ What is checked
 
 CHANGELOG
 ---------
+1.0.3  2026-12-03  CR 50 (rename harness -> orchestrator, texts the models read):
+                   expects "REFUSED BY THE ORCHESTRATOR" in the second advice request (engine/advice 1.0.1).
+                   No change in what the program does; the models read one word differently.
 1.0.2  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
                    text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
                    entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
@@ -161,7 +164,7 @@ def main() -> int:
     text, out = quiet(adv.get_advice, step, 1, "REQUEST TEXT")
     check("code in the first answer: refused, second try accepted", text and text.startswith("Likely cause:")
           and len(fc.calls) == 2, out)
-    check("the second try tells Gemini why it was refused", "REFUSED BY THE HARNESS" in fc.calls[1]["prompt"]
+    check("the second try tells Gemini why it was refused", "REFUSED BY THE ORCHESTRATOR" in fc.calls[1]["prompt"]
           and "looks like code" in fc.calls[1]["prompt"])
     check("the advice is shown on screen", "Advice from gemini-3.5-flash-lite:" in out and "IsFinished must" in out)
     check("the system text says words only, no code", "NO CODE" in fc.calls[0]["system"]

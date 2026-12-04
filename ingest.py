@@ -1,7 +1,7 @@
 r"""ingest.py - ZenBook Conductor: design document -> Gemini outline + timeline -> your approval -> one WORK ORDER
 per class -> automatic review -> steps.
 
-VERSION 1.5.2  (harness -> orchestrator, CR 48; 1.5.1 new folder layout, CR 21; 1.5.0 two doors: local planner + Gemini review, CR 17; 1.4.0 split into parts; 1.3.4 milestone 9)
+VERSION 1.5.3  (model texts harness -> orchestrator, CR 50; 1.5.2 harness -> orchestrator, CR 48; 1.5.1 new folder layout, CR 21; 1.5.0 two doors: local planner + Gemini review, CR 17; 1.4.0 split into parts; 1.3.4 milestone 9)
 
 Usage (from C:\AI\Orchestrator\code; a short name such as DD\hello_window.md is found in the data folder):
     python ingest.py DD\hello_window.md                      project name = the file name (hello_window)
@@ -53,7 +53,7 @@ WHERE THINGS ARE (1.4.0)
                             reuse, the database) and the command line. It still offers every old name
                             (import ingest as IN; IN.check_outline, IN.WORK_ORDER_SYSTEM ... unchanged).
   planning/basics.py        settings of the ingestion (APP_KINDS, MAX_CLASSES, temperatures ...), IngestError, _say
-  planning/instructions.py  the INSTRUCTION TEXTS sent to Gemini: HARNESS_BRIEFING, OUTLINE_SYSTEM,
+  planning/instructions.py  the INSTRUCTION TEXTS sent to Gemini: ORCHESTRATOR_BRIEFING, OUTLINE_SYSTEM,
                             WORK_ORDER_SYSTEM, REVIEW_SYSTEM (readable in one place; idea G10 is the next step)
   planning/checks.py        check_outline, check_class_work_order and their helpers
   planning/files.py         outline.md, the outline shown for approval, folder backups
@@ -61,6 +61,10 @@ WHERE THINGS ARE (1.4.0)
 
 CHANGELOG
 ---------
+1.5.3  2026-12-03  CR 50 (rename harness -> orchestrator, texts the models read):
+                   uses ORCHESTRATOR_BRIEFING (planning/instructions 1.0.1); the problem lists sent back to Gemini
+                   say "THE ORCHESTRATOR" (were "THE HARNESS").
+                   No change in what the program does; the models read one word differently.
 1.5.2  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
                    text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
                    entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
@@ -200,11 +204,11 @@ from local_planner_client import LocalPlannerClient, PlannerError   # (1.5.0) th
 
 # (1.4.0) the parts of the ingestion; every name is still offered here, so other files and the checks see no change
 from planning.basics import APP_KINDS, ROLES, UNIT_TYPES, MAX_CLASSES, MAX_TIMELINE, MAX_OUTLINE_ROUNDS, TEMP_OUTLINE, TEMP_PROMPT, TEMP_REVIEW, APPROVED_FILE, _IDENT, _NAMESPACE, _CS_KEYWORDS, _say, IngestError, timeline_log_lines  # noqa: F401,E501
-from planning.instructions import HARNESS_BRIEFING, OUTLINE_SYSTEM, WORK_ORDER_SYSTEM, REVIEW_SYSTEM  # noqa: F401,E501
+from planning.instructions import ORCHESTRATOR_BRIEFING, OUTLINE_SYSTEM, WORK_ORDER_SYSTEM, REVIEW_SYSTEM  # noqa: F401,E501
 from planning.checks import check_outline, _signature_problems, _is_constructor, _is_value_method, check_class_work_order  # noqa: F401,E501
 from planning.files import outline_markdown, outline_screen, _backup_folder  # noqa: F401,E501
 
-INGEST_VERSION = "1.5.2"
+INGEST_VERSION = "1.5.3"
 
 class Ingestion:
     def __init__(self, db: DatabaseManager, client: GeminiClient, ask: Callable[[str], str] = input,
@@ -229,7 +233,7 @@ class Ingestion:
             prompt += ["THE PERSON'S NOTES (all of them apply; follow every one):"]
             prompt += [f"{i}. {n}" for i, n in enumerate(notes, start=1)] + [""]
         if problems:
-            prompt += ["THE HARNESS FOUND THESE PROBLEMS (fix all of them):"] + [f"- {p}" for p in problems] + [""]
+            prompt += ["THE ORCHESTRATOR FOUND THESE PROBLEMS (fix all of them):"] + [f"- {p}" for p in problems] + [""]
         prompt.append("Return the outline JSON now.")
         return self.client.generate_json(OUTLINE_SYSTEM, "\n".join(prompt), purpose="outline",
                                          temperature=TEMP_OUTLINE, max_tokens=cfg.GEMINI_PLANNER_MAX_TOKENS)
@@ -260,7 +264,7 @@ class Ingestion:
         if wo.get("expected_output_lines"):
             prompt += ["EXPECTED CONSOLE LINES OF THE WHOLE PROGRAM", "\n".join(wo["expected_output_lines"]), ""]
         prompt.append("Return the review JSON now.")
-        rv = self.reviewer.generate_json(REVIEW_SYSTEM + "\n" + HARNESS_BRIEFING, "\n".join(prompt),
+        rv = self.reviewer.generate_json(REVIEW_SYSTEM + "\n" + ORCHESTRATOR_BRIEFING, "\n".join(prompt),
                                        purpose=f"review {cls['class_name']}", temperature=TEMP_REVIEW,
                                        max_tokens=cfg.GEMINI_PLANNER_MAX_TOKENS)
         if not isinstance(rv, dict) or not isinstance(rv.get("matches"), bool):
@@ -307,7 +311,7 @@ class Ingestion:
             _say(f"    {self.Planner_name} gets one chance to correct the form.")
             retry = base + ["YOUR PREVIOUS FORM", json.dumps(form, indent=1)[:12000], ""]
             if problems:
-                retry += ["PROBLEMS FOUND BY THE HARNESS (fix all):"] + [f"- {p}" for p in problems] + [""]
+                retry += ["PROBLEMS FOUND BY THE ORCHESTRATOR (fix all):"] + [f"- {p}" for p in problems] + [""]
             if mismatches:
                 retry += ["MISMATCHES WITH THE APPROVED PLAN FOUND BY THE REVIEW (fix all):"] + \
                          [f"- {m}" for m in mismatches] + [""]

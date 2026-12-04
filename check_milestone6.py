@@ -1,6 +1,6 @@
 r"""check_milestone6.py - self-check of gemini_client.py and ingest.py with a STAND-IN Gemini (milestone 6).
 
-VERSION 1.2.6  (harness -> orchestrator, CR 48; 1.2.5 new folder layout, CR 21; work orders; milestone 6 delivered 1.1.1)
+VERSION 1.2.7  (model texts harness -> orchestrator, CR 50; 1.2.6 harness -> orchestrator, CR 48; 1.2.5 new folder layout, CR 21; work orders; milestone 6 delivered 1.1.1)
 
 Runs on any computer in a temporary workspace with a scripted stand-in for Gemini: no API key is used, no Gemini
 request is sent, and your real database and projects are NOT touched. The real proof on the ZenBook is:
@@ -11,6 +11,9 @@ Usage (from C:\AI\Orchestrator\code):
 
 CHANGELOG
 ---------
+1.2.7  2026-12-03  CR 50 (rename harness -> orchestrator, texts the models read):
+                   checks ORCHESTRATOR_BRIEFING (ingest 1.5.3).
+                   No change in what the program does; the models read one word differently.
 1.2.6  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
                    text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
                    entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
@@ -438,9 +441,9 @@ def main() -> int:
     check("value-method rule: IsFinished(int) yes; AddLine(), ShouldStop(), Add(int) void no",
           IN._is_value_method("public bool IsFinished(int linesShown)") and not IN._is_value_method("public void AddLine()")
           and not IN._is_value_method("public bool ShouldStop()") and not IN._is_value_method("public void Add(int x)"))
-    check("harness briefing is in the outline and work-order instructions",
+    check("orchestrator briefing is in the outline and work-order instructions",
           "HOW YOUR PLAN IS USED" in IN.OUTLINE_SYSTEM and "HOW YOUR PLAN IS USED" in IN.WORK_ORDER_SYSTEM
-          and "cannot read properties" in IN.HARNESS_BRIEFING)
+          and "cannot read properties" in IN.ORCHESTRATOR_BRIEFING)
     o = copy.deepcopy(OUTLINE)
     o["classes"][2]["public_members"] = []
     check("outline: entry point without Main in its members is refused",

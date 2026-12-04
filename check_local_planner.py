@@ -1,6 +1,6 @@
 r"""check_local_planner.py - self-check of local_planner_client.py and the two doors of ingest.py (CR 17).
 
-VERSION 1.0.6  (internal names harness -> orchestrator, CR 49; 1.0.5 harness -> orchestrator, CR 48; 1.0.4 CR 45: expects conductor_config 2.10.0; 1.0.3 CR 38: expects conductor_config 2.9.0; 1.0.2 CR 22: expects local_planner_client 1.0.1; 1.0.1 new folder layout, CR 21)
+VERSION 1.0.7  (model texts harness -> orchestrator, CR 50; 1.0.6 internal names harness -> orchestrator, CR 49; 1.0.5 harness -> orchestrator, CR 48; 1.0.4 CR 45: expects conductor_config 2.10.0; 1.0.3 CR 38: expects conductor_config 2.9.0; 1.0.2 CR 22: expects local_planner_client 1.0.1; 1.0.1 new folder layout, CR 21)
 
 Runs on any computer in a temporary workspace. No Pinky, no Gemini, no API key: the local planner gets a scripted
 stand-in Ollama (and, for the network part, a tiny web server on this computer at 127.0.0.1 only), Gemini gets the
@@ -16,6 +16,9 @@ Usage (from C:\AI\Orchestrator\code):
 
 CHANGELOG
 ---------
+1.0.7  2026-12-03  CR 50 (rename harness -> orchestrator, texts the models read):
+                   expects ingest 1.5.3.
+                   No change in what the program does; the models read one word differently.
 1.0.6  2026-12-03  CR 49 (rename harness -> orchestrator, internal names):
                    expects conductor_config 2.10.2.
                    No change in what the program does.
@@ -407,7 +410,7 @@ def main() -> int:
     check("settings: door gemini, Ollama port 11434, Gemini review chain = planning chain",
           cfg.CONFIG_VERSION == "2.10.2" and cfg.PLANNER_DOOR == "gemini" and cfg.OLLAMA_PORT == 11434
           and tuple(cfg.GEMINI_REVIEW_MODELS) == tuple(cfg.GEMINI_PLANNER_MODELS))
-    check("versions: local_planner_client 1.0.2, ingest 1.5.2", LP.CLIENT_VERSION == "1.0.2" and IN.INGEST_VERSION == "1.5.2")
+    check("versions: local_planner_client 1.0.2, ingest 1.5.3", LP.CLIENT_VERSION == "1.0.2" and IN.INGEST_VERSION == "1.5.3")
 
     failed = [r for r in RESULTS if not r[1]]
     print()

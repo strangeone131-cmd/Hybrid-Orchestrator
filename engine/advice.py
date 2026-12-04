@@ -1,6 +1,14 @@
 r"""engine/advice.py - part of the run engine (run_engine.py): advice between rounds (Gemini, or the manual relay) and the engine's advice steps.
 
-VERSION 1.0.0  (2026-11-28: split out of run_engine.py 1.6.0 word for word; no behaviour change)
+VERSION 1.0.1  (model texts harness -> orchestrator, CR 50; 1.0.0 2026-11-28: split out of run_engine.py 1.6.0 word for word; no behaviour change)
+
+CHANGELOG
+---------
+1.0.1  2026-12-03  CR 50 (rename harness -> orchestrator, texts the models read):
+                   the advice retry tells Gemini "REFUSED BY THE ORCHESTRATOR" (was "... THE HARNESS"); the manual
+                   advisor is shown as "manual relay (advice pasted by hand, milestone 4)" (was "claude-stand-in ...").
+                   No change in what the program does; the models read one word differently.
+1.0.0  2026-11-28  split out (see the VERSION line).
 """
 
 import re
@@ -33,7 +41,7 @@ def same_advice(a: str, b: str) -> bool:
 class ManualAdvisor:
     """Writes the advice request to a file and waits for tools\\advice_reply.txt to be written."""
 
-    name = "claude-stand-in (manual relay, milestone 4)"
+    name = "manual relay (advice pasted by hand, milestone 4)"
 
     def __init__(self, folder: Path, ask: Callable[[str], str] = input):
         self.folder = Path(folder)
@@ -188,7 +196,7 @@ class GeminiAdvisor:
             _say(f"  The advice was refused ({len(problems)} problem(s)):")
             for pr in problems:
                 _say(f"    - {pr}")
-            prompt = (request_text + "\n\nYOUR PREVIOUS ANSWER WAS REFUSED BY THE HARNESS:\n"
+            prompt = (request_text + "\n\nYOUR PREVIOUS ANSWER WAS REFUSED BY THE ORCHESTRATOR:\n"
                       + "\n".join(f"- {pr}" for pr in problems) + "\nYOUR PREVIOUS ANSWER:\n" + self.last_raw[:3000])
         self.last_error = "the advice was refused twice (see the problems above)."
         return None

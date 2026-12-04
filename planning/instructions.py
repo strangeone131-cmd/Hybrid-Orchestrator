@@ -1,6 +1,14 @@
 r"""planning/instructions.py - part of ingest.py: the INSTRUCTION TEXTS sent to Gemini: the briefing, the outline, the work-order form, the review.
 
-VERSION 1.0.0  (2026-11-28: split out of ingest.py 1.3.4 word for word; no behaviour change)
+VERSION 1.0.1  (model texts harness -> orchestrator, CR 50; 1.0.0 2026-11-28: split out of ingest.py 1.3.4 word for word; no behaviour change)
+
+CHANGELOG
+---------
+1.0.1  2026-12-03  CR 50 (rename harness -> orchestrator, texts the models read):
+                   the texts sent to Gemini say "the orchestrator" instead of "the harness" (9 places);
+                   HARNESS_BRIEFING is now ORCHESTRATOR_BRIEFING. Only that word changes; every rule stays as it was.
+                   No change in what the program does; the models read one word differently.
+1.0.0  2026-11-28  split out (see the VERSION line).
 """
 
 import re
@@ -15,9 +23,9 @@ import conductor_config as cfg
 import work_order as WO
 
 
-HARNESS_BRIEFING = """HOW YOUR PLAN IS USED (the harness)
+ORCHESTRATOR_BRIEFING = """HOW YOUR PLAN IS USED (the orchestrator)
 - Each class is written by a small local model (Qwen 2.5 Coder 14B, 8192-token window). For each class it sees ONLY
-  its WORK ORDER (the form you fill in, laid out by the harness) and the exact public signatures of the classes it
+  its WORK ORDER (the form you fill in, laid out by the orchestrator) and the exact public signatures of the classes it
   uses - not the design document, not the outline, not the purpose, not the other work orders. It follows
   instructions literally and cannot ask questions, so every value, text, order and call must be stated in the form.
 - Every class is compiled in a project with: .NET 8, C# 12, ImplicitUsings and Nullable enabled, no extra packages.
@@ -29,7 +37,7 @@ HARNESS_BRIEFING = """HOW YOUR PLAN IS USED (the harness)
 - The program is run once at the end; its console lines are compared with the expected lines.
 """
 
-OUTLINE_SYSTEM = """You plan a small C# program for a code-generation harness. You do NOT write code.
+OUTLINE_SYSTEM = """You plan a small C# program for a code-generation orchestrator. You do NOT write code.
 A small local model will later write ONE C# file per class from your plan; every class is built and tested
 automatically.
 
@@ -77,7 +85,7 @@ RULES
     and returns the value, so the timing is tested, e.g. "string ForwardTextAt(long elapsedMs)" (the text line 1
     shows at that moment), "bool IsAlphabetDone(long elapsedMs)", "bool ShouldClose(long elapsedMs, long
     resultShownMs)". The window never calculates times itself (no "index * 250" in the window).
-""" + "\n" + HARNESS_BRIEFING
+""" + "\n" + ORCHESTRATOR_BRIEFING
 
 WORK_ORDER_SYSTEM = """You fill in the WORK ORDER for ONE C# class. A small local code model (14B) will write the
 class from it. That reader knows NOTHING else: not the design document, not the purpose, not the other classes'
@@ -105,11 +113,11 @@ Reply with ONE JSON object and nothing else:
 
 RULES FOR THE FORM
 1. members: EXACTLY the public_members of this class in the approved outline - same signatures, same order, no
-   others (they are fixed; the harness rejects any difference).
+   others (they are fixed; the orchestrator rejects any difference).
 2. Every member has at least one rule. A rule says exactly what the member does or returns, with exact values,
    exact texts in quotes and the names of the members, parameters and fields involved. One fact per rule.
    SAY EACH RULE ONCE. Never repeat a rule for each step, each line or each value: state the general rule with the
-   changing value (e.g. "for each lineIndex ...", "on each tick ... linesShown"). The harness refuses repetition.
+   changing value (e.g. "for each lineIndex ...", "on each tick ... linesShown"). The orchestrator refuses repetition.
 3. Every method that takes parameters has edge cases, each an exact INPUT and an exact RESULT: first, last,
    beyond the last, zero, negative, null - where they make sense. A result may be an exception type. A text result
    is written in double quotes exactly as returned, e.g. "result": "\\"Hello world\\"" (the quotes are part of it).
@@ -117,20 +125,20 @@ RULES FOR THE FORM
    "the rest", "standard procedure", "...". If you would write one, write the concrete values instead.
 5. private_state: the private fields the class needs (declaration starting with "private", what it holds and its
    starting value). [] if none.
-6. handlers: the harness tells you whether THIS class carries the timeline.
+6. handlers: the orchestrator tells you whether THIS class carries the timeline.
    - If it does: describe its behaviour the way a programmer writes it - ONE handler per trigger (e.g. "the window
      is first shown (its Shown event)", "each tick of the timer"), with "timeline_steps" = the timeline steps that
      trigger produces (a list such as [1, 2] or a range such as ["3-12"]) and "actions" = what the class does then.
      Together the handlers produce every timeline step exactly once. A behaviour that repeats is ONE handler whose
      actions use the changing value (a counter, an index); never one handler or one action per repetition.
      The actions say how each console line is written (e.g. Console.WriteLine(logic.GetLineLogText(linesShown))).
-     The harness shows the reader the timeline once, as the expected result to check against.
+     The orchestrator shows the reader the timeline once, as the expected result to check against.
    - If it does not: "handlers": [].
 7. uses: every class this one depends on in the approved outline, with the NAMES of the members it calls
-   (a constructor is written as the class name). [] if none. The harness sends the reader their exact signatures.
+   (a constructor is written as the class name). [] if none. The orchestrator sends the reader their exact signatures.
 8. base_type: "System.Windows.Forms.Form" for the window class of a winforms program; otherwise "" unless the
    outline requires a base type.
-9. extra_prohibitions: only prohibitions special to this class. The harness always adds: no Main outside the
+9. extra_prohibitions: only prohibitions special to this class. The orchestrator always adds: no Main outside the
    entry point, no Console.ReadLine/ReadKey, no public members beyond the list, do not change names, do not
    redefine the classes it uses. Never forbid the class to write itself.
 10. winforms window class: it IS the form (base_type Form); its constructor sets it up; it closes itself (Close())
@@ -162,7 +170,7 @@ and the edge cases above. Each "name" says what is checked; names must all diffe
 methods from members (never properties or constructors), with exactly those names and parameter types.
 Format of each case:
 <<TEST_FORMAT>>
-""" + "\n" + HARNESS_BRIEFING
+""" + "\n" + ORCHESTRATOR_BRIEFING
 
 REVIEW_SYSTEM = """You check ONE class WORK ORDER (shown as the exact prompt the code model will get) against an
 APPROVED plan. You do not rewrite it.
