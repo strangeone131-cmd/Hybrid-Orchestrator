@@ -1,6 +1,13 @@
 r"""database/attempts.py - part of the database file (database_manager.py): attempts (one row per Pinky try) and Gemini guidance.
 
-VERSION 1.0.0  (2026-11-28: split out of database_manager.py 2.2.0 word for word; no behaviour change)
+VERSION 1.1.0  (model profile per attempt, CR 53; 1.0.0 2026-11-28: split out of database_manager.py 2.2.0 word for word)
+
+CHANGELOG
+---------
+1.1.0  2026-12-04  finish_attempt takes model_profile (the profile's name) and model_settings (every setting of that
+                   profile, stored as JSON in model_settings_json), so each try records exactly which model and
+                   settings wrote it (CR 53, backlog A2). Both are optional: callers that leave them out store ''.
+1.0.0  2026-11-28  split out (see the VERSION line).
 """
 
 import json
@@ -76,6 +83,8 @@ class AttemptsPart:
         windows_ms: int = 0,
         model_name: str = "",
         worker_version: str = "",
+        model_profile: str = "",
+        model_settings: Optional[Dict[str, Any]] = None,
     ) -> None:
         status_clean = status.strip().upper()
         if status_clean not in self.VALID_ATTEMPT_STATUSES:
@@ -95,14 +104,16 @@ class AttemptsPart:
                     build_output = ?, test_output = ?, tests_passed = ?, tests_failed = ?,
                     windows_build_output = ?, windows_test_output = ?, failure_summary = ?,
                     generation_ms = ?, build_ms = ?, test_ms = ?, windows_ms = ?,
-                    model_name = ?, worker_version = ?, finished_at = CURRENT_TIMESTAMP
+                    model_name = ?, worker_version = ?, model_profile = ?, model_settings_json = ?,
+                    finished_at = CURRENT_TIMESTAMP
                 WHERE attempt_id = ?;
                 """,
                 (status_clean, stage_clean, code_returned or "", tests_used or "",
                  build_output or "", test_output or "", int(tests_passed), int(tests_failed),
                  windows_build_output or "", windows_test_output or "", failure_summary or "",
                  int(generation_ms), int(build_ms), int(test_ms), int(windows_ms),
-                 model_name or "", worker_version or "", attempt_id),
+                 model_name or "", worker_version or "", model_profile or "",
+                 json.dumps(model_settings, ensure_ascii=False) if model_settings else "{}", attempt_id),
             )
             if cursor.rowcount == 0:
                 raise ValueError(f"No attempt found with attempt_id={attempt_id}")

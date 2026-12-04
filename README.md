@@ -32,6 +32,12 @@ checked, logged and approved, and nothing happens in parallel.
 - **Private settings stay private.** Network addresses are read from `data/private_settings.json`
   (`{"pinky_hosts": ["<LAN address>", "<fallback address>"]}`), never written in the code. The API key is read
   from the environment variable `GEMINI_API_KEY`.
+- **Models are a selection, not code.** Which model does which job (coder, planners, reviewer, advisor) and with
+  which settings (context window, reply size, thinking, temperature) is a list of named *model profiles* in
+  `data/model_profiles.json` (checked by `model_profiles.py`). A run can pick another profile with
+  `--use ROLE=PROFILE`. Before a run a *model-switch step* makes the worker's Ollama hold exactly one model: it
+  unloads any other, loads the chosen one, times the load and stops if two are loaded. The worker accepts only
+  models on its own approved list, and every try records the profile it used.
 - **Change requests.** Every file change is requested, approved per file and recorded.
 - **Append-only change log.** `change_log_service.py` stores every change in a SQLite log that refuses UPDATE
   and DELETE, with a SHA-256 fingerprint chain that `verify` checks.
@@ -43,7 +49,7 @@ checked, logged and approved, and nothing happens in parallel.
 ```
 code/      this repository (conductor, checks, change log service)
 data/      not in the repository: conductor_control.db, logs/, DD/ (design documents), projects/,
-           backups/, private_settings.json
+           backups/, private_settings.json, model_profiles.json
 ```
 
 The worker's own code (Linux side) will be added to this repository later.
@@ -68,6 +74,7 @@ python check_milestone8.py
 python check_milestone9.py
 python check_work_order.py
 python check_local_planner.py
+python check_model_profiles.py
 python check_change_log.py
 python work_order.py
 ```

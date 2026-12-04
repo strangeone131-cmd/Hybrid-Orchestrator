@@ -1,6 +1,6 @@
 """pinky_worker.py - Pinky Edge Worker (Party 4): the web front door.
 
-VERSION R1.2.0-m8   (rebuild line, milestone 8)
+VERSION R1.3.0   (rebuild line; model settings from the conductor, CR 53)
 Location: /mnt/DA2E70C32E709A69/ubuntu_host_data/services/pinky_worker/pinky_worker.py
 Needs next to it: pinky_settings.py and pinky_engine.py. Needs only Flask (already installed).
 
@@ -18,6 +18,11 @@ Every attempt answers HTTP 200 with a status of SUCCESS, FAILED or INFRA_ERROR.
 
 CHANGELOG
 ---------
+R1.3.0  2026-12-04
+  * /health says "model_settings_from_conductor": true and lists the approved models ("approved_models"), so the
+    conductor (run_engine 1.9.0) can refuse to run with an older worker that would quietly use its own model.
+    "model" and "num_ctx" are now Pinky's FALLBACK settings (used only when a request names no model).
+  * The log line of each attempt names the model and profile used (pinky_engine R1.5.0, CR 53).
 R1.2.0-m8  2026-11-26
   * Logs the window kind of each attempt (ui_framework, e.g. winforms = build only). The window support itself
     lives in pinky_engine.py and pinky_settings.py; this front door is otherwise unchanged.
@@ -61,10 +66,15 @@ def health():
         "settings_version": S.SETTINGS_VERSION,
         "model": S.MODEL_NAME,
         "num_ctx": S.NUM_CTX,
+        "model_settings_from_conductor": True,          # (R1.3.0) the request's model and settings are used
         "busy": _RUN_LOCK.locked(),
         "uptime_seconds": int(time.time() - _STARTED),
         "attempts_root": str(S.ATTEMPTS_ROOT),
     }
+    try:
+        data["approved_models"] = E.approved_models()
+    except E.EngineError as e:
+        data["approved_models_error"] = e.message
     if request.args.get("deep") == "1":
         if _RUN_LOCK.locked():
             # Everything is serial: the deep check starts a dotnet process and calls Ollama, so it
@@ -92,7 +102,8 @@ def run_task():
         ui = str(body.get("ui_framework") or "").strip()
         _log(f"attempt {attempt_id!r}: start (class {body.get('class_name')!r}, "
              f"round {body.get('round_no', 1)}, try {body.get('try_no', 1)}"
-             f"{', ' + ui + ' build only' if ui else ''})")
+             f"{', ' + ui + ' build only' if ui else ''}; model {body.get('model') or S.MODEL_NAME}"
+             f"{', profile ' + str(body.get('profile')) if body.get('profile') else ''})")
         result = E.run_attempt(body)
         t = result["timings_ms"]
         _log(f"attempt {attempt_id!r}: {result['status']} "

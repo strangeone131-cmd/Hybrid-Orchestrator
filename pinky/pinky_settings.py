@@ -1,12 +1,22 @@
 """pinky_settings.py - Pinky (Ubuntu host): the ONE place for the worker's settings.
 
-VERSION R1.4.0-moe   (rebuild line, local MoE coder test)
+VERSION R1.5.0   (rebuild line; model settings from the conductor, CR 53)
 
 Put this file in the same folder as pinky_worker.py:
     /mnt/DA2E70C32E709A69/ubuntu_host_data/services/pinky_worker/
 
 CHANGELOG
 ---------
+R1.5.0  2026-12-04
+  * THE CONDUCTOR CHOOSES THE MODEL (CR 53, backlog A2; the user's rule: the LLM is a selection, never hard-coded).
+    A request may now carry the model and its settings (pinky_engine R1.5.0). MODEL_NAME, NUM_CTX, NUM_PREDICT,
+    THINK and TEMPERATURE_* below are only the FALLBACK for a request that carries none (an older conductor).
+  * NEW APPROVED_MODELS_FILE: approved_models.json next to this file, e.g.
+        {"approved_models": ["qwen3.6:35b", "gemma:latest"]}
+    Only a model on this list may be used; anything else = BAD_REQUEST (nothing is loaded). The file is read for
+    every request, so adding a model needs no worker restart. No file = only MODEL_NAME is approved.
+  * NEW limits for the settings a request may carry: MIN_NUM_CTX / MAX_NUM_CTX, MAX_TEMPERATURE.
+  * OLLAMA_TIMEOUT stays the ceiling for one reply: a request may ask for less, never for more.
 R1.4.0-moe  2026-11-28
   * TEST OF THE LOCAL MoE AS CODER (user's decision 22:12-22:26; CR 8). Only the coder changes; outline, work orders,
     review and advice stay with Gemini.
@@ -55,7 +65,7 @@ R1.0.0-m2  2026-11-24
 
 from pathlib import Path
 
-SETTINGS_VERSION = "R1.4.0-moe"
+SETTINGS_VERSION = "R1.5.0"
 
 # ------------------------------------------------------------------ folders
 BASE_DRIVE = Path("/mnt/DA2E70C32E709A69/ubuntu_host_data")
@@ -100,7 +110,13 @@ CHARS_PER_TOKEN_ESTIMATE = 3.0    # cautious (measured 4.1), used only for the "
 TEMPERATURE_BASE = 0.1
 TEMPERATURE_STEP = 0.1            # added per earlier round/try, so a retry does not repeat the same code
 TEMPERATURE_MAX = 0.4
-OLLAMA_TIMEOUT = 130.0            # seconds to wait for one reply
+OLLAMA_TIMEOUT = 130.0            # seconds to wait for one reply (a request may ask for less, never for more)
+
+# (R1.5.0) the conductor sends the model and its settings; only APPROVED models may be used
+APPROVED_MODELS_FILE = Path(__file__).resolve().parent / "approved_models.json"   # {"approved_models": [...]}
+MIN_NUM_CTX = 2048                # smallest window a request may ask for
+MAX_NUM_CTX = 131072              # largest window a request may ask for
+MAX_TEMPERATURE = 2.0
 
 # ------------------------------------------------------------------ feedback
 FEEDBACK_MAX_LINES = 20           # error lines handed back for the next attempt (full text is returned too)

@@ -1,4 +1,4 @@
-# .gitignore for C:\AI\Orchestrator\code (CR 39, 2026-12-01; folder name CR 48)
+# .gitignore for C:\AI\Orchestrator\code (CR 39, 2026-12-01; folder name CR 48; model lists CR 53)
 # The repository is the code folder ONLY. The data folder (database, logs, projects, private settings)
 # sits beside it and is never seen by git. The lines below catch files that could appear INSIDE code\.
 
@@ -12,3 +12,5 @@ __pycache__/
 .env
 *.key
 private_settings.json
+model_profiles.json
+approved_models.json

@@ -1,6 +1,6 @@
 """pinky_engine.py - Pinky: the logic of ONE attempt (no web server in here).
 
-VERSION R1.4.0-moe   (rebuild line, local MoE coder test)
+VERSION R1.5.0   (rebuild line; model settings from the conductor, CR 53)
 
 One attempt = write one C# class with the local LLM, put it in a FRESH folder together
 with the project's already-committed classes, build it with dotnet, report back.
@@ -18,6 +18,19 @@ Result status the conductor will see:
 
 CHANGELOG
 ---------
+R1.5.0  2026-12-04
+  * THE CONDUCTOR CHOOSES THE MODEL AND ITS SETTINGS (CR 53, backlog A2; roadmap section 36 item 2). New optional
+    request fields:
+        'model'    the Ollama model name; it MUST be on the approved list (pinky_settings.APPROVED_MODELS_FILE,
+                   read for every request); anything else = BAD_REQUEST and nothing is loaded
+        'options'  num_ctx, num_predict, temperature, temperature_step, temperature_max, top_p, top_k, timeout
+                   (each checked; an unknown name = BAD_REQUEST)
+        'profile'  the conductor's name for these settings (only echoed back, for the records)
+    With 'model', 'think' is used exactly as sent (null/left out = not sent to Ollama: a model that cannot think).
+    Without 'model' (an older conductor) everything is as before: pinky_settings' values.
+  * The prompt-size checks, the temperature rise per try and the reply time limit use the request's settings
+    (the time limit never above OLLAMA_TIMEOUT). The answer reports the model, window, reply limit and profile used.
+  * approved_models() for the worker's /health.
 R1.4.0-moe  2026-11-28
   * THINKING CONTROL (CR 8; needed for the Qwen 3.6 coder test, pinky_settings R1.4.0-moe). New optional request
     field 'think' (true/false). It is sent to Ollama per request (no model reload). When the request has no 'think'
@@ -100,7 +113,7 @@ from xml.sax.saxutils import escape as _xml_escape
 
 import pinky_settings as S
 
-WORKER_VERSION = "R1.4.0-moe"
+WORKER_VERSION = "R1.5.0"
 
 # Types the local model is asked to write. (MANIFEST is a project file, not written by the model.)
 LLM_UNIT_TYPES = {"CLASS", "INTERFACE", "ENUM", "STRUCT", "RECORD", "ENTRY_POINT"}
@@ -157,6 +170,74 @@ def _text_field(req: Dict[str, Any], key: str, limit: int) -> str:
     if len(val) > limit:
         raise EngineError("BAD_REQUEST", f"'{key}' is too long ({len(val)} characters, limit {limit}).")
     return val
+
+
+def approved_models() -> List[str]:
+    """(R1.5.0) The models a request may use: approved_models.json next to pinky_settings.py; no file = MODEL_NAME."""
+    path = Path(S.APPROVED_MODELS_FILE)
+    if not path.is_file():
+        return [S.MODEL_NAME]
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise EngineError("SETTINGS_ERROR", f"The approved model list {path} cannot be read as JSON: {e}")
+    names = data.get("approved_models") if isinstance(data, dict) else None
+    if not isinstance(names, list) or not all(isinstance(n, str) and n.strip() for n in names):
+        raise EngineError("SETTINGS_ERROR", f"In {path}, 'approved_models' must be a list of model names.")
+    return [n.strip() for n in names]
+
+
+def _is_approved(model: str, approved: List[str]) -> bool:
+    wanted = {model, model if ":" in model else model + ":latest"}
+    return any(a in wanted or (":" not in a and a + ":latest" in wanted) for a in approved)
+
+
+_OPTION_NAMES = ("num_ctx", "num_predict", "temperature", "temperature_step", "temperature_max", "top_p", "top_k",
+                 "timeout")
+
+
+def llm_settings(req: Dict[str, Any], will_generate: bool) -> Dict[str, Any]:
+    """(R1.5.0) The model and settings for this attempt: from the request when it names a model, else Pinky's own."""
+    model = req.get("model")
+    if model is None or (isinstance(model, str) and not model.strip()):
+        return {"from_request": False, "profile": "", "model": S.MODEL_NAME, "num_ctx": S.NUM_CTX,
+                "num_predict": S.NUM_PREDICT, "temperature": S.TEMPERATURE_BASE, "temperature_step": S.TEMPERATURE_STEP,
+                "temperature_max": S.TEMPERATURE_MAX, "top_p": None, "top_k": None, "timeout": S.OLLAMA_TIMEOUT}
+    if not isinstance(model, str) or len(model) > 128 or not re.match(r"^[A-Za-z0-9][A-Za-z0-9._:/-]*$", model):
+        raise EngineError("BAD_REQUEST", "'model' must be a model name such as qwen3.6:35b.")
+    model = model.strip()
+    if will_generate:
+        approved = approved_models()
+        if not _is_approved(model, approved):
+            raise EngineError("BAD_REQUEST", f"The model '{model}' is not on Pinky's approved list "
+                                             f"({', '.join(approved) or 'empty'}). Nothing was loaded. Add it to "
+                                             f"{S.APPROVED_MODELS_FILE.name} on Pinky first.")
+    opts = req.get("options") or {}
+    if not isinstance(opts, dict):
+        raise EngineError("BAD_REQUEST", "'options' must be an object.")
+    unknown = sorted(set(opts) - set(_OPTION_NAMES))
+    if unknown:
+        raise EngineError("BAD_REQUEST", f"unknown option(s): {', '.join(unknown)} (allowed: {', '.join(_OPTION_NAMES)}).")
+
+    def num(key: str, default, lo, hi, whole: bool = False):
+        v = opts.get(key, default)
+        if v is None:
+            return None
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or (whole and not isinstance(v, int)):
+            raise EngineError("BAD_REQUEST", f"option '{key}' must be a {'whole ' if whole else ''}number.")
+        if not lo <= v <= hi:
+            raise EngineError("BAD_REQUEST", f"option '{key}' is {v}; it must be between {lo} and {hi}.")
+        return v
+
+    num_ctx = num("num_ctx", S.NUM_CTX, S.MIN_NUM_CTX, S.MAX_NUM_CTX, whole=True)
+    num_predict = num("num_predict", S.NUM_PREDICT, 16, num_ctx - 1, whole=True)
+    temperature = num("temperature", S.TEMPERATURE_BASE, 0, S.MAX_TEMPERATURE)
+    step = num("temperature_step", 0.0, 0, 1) or 0.0
+    t_max = num("temperature_max", temperature, temperature, S.MAX_TEMPERATURE)
+    return {"from_request": True, "profile": str(req.get("profile") or "")[:64], "model": model,
+            "num_ctx": num_ctx, "num_predict": num_predict, "temperature": temperature, "temperature_step": step,
+            "temperature_max": t_max, "top_p": num("top_p", None, 0, 1), "top_k": num("top_k", None, 1, 1000, True),
+            "timeout": min(float(num("timeout", S.OLLAMA_TIMEOUT, 1, 3600)), float(S.OLLAMA_TIMEOUT))}
 
 
 def validate_request(req: Any) -> Dict[str, Any]:
@@ -247,6 +328,7 @@ def validate_request(req: Any) -> Dict[str, Any]:
     think = req.get("think", None)
     if think is not None and not isinstance(think, bool):
         raise EngineError("BAD_REQUEST", "'think' must be true, false or left out.")
+    llm = llm_settings(req, will_generate=not code_override.strip())       # (R1.5.0)
 
     def _int(key: str, default: int) -> int:
         try:
@@ -271,6 +353,7 @@ def validate_request(req: Any) -> Dict[str, Any]:
         "target_framework": framework,
         "ui_framework": ui_framework,
         "think": think,
+        "llm": llm,
         "round_no": _int("round_no", 1),
         "try_no": _int("try_no", 1),
     }
@@ -286,6 +369,9 @@ def estimate_tokens(text: str) -> int:
 
 def temperature_for(req: Dict[str, Any]) -> float:
     bump = (req["round_no"] - 1) + (req["try_no"] - 1)
+    llm = req.get("llm")
+    if llm:                                   # (R1.5.0) the request's settings (or Pinky's own, see llm_settings)
+        return round(min(llm["temperature_max"], llm["temperature"] + llm["temperature_step"] * bump), 2)
     return round(min(S.TEMPERATURE_MAX, S.TEMPERATURE_BASE + S.TEMPERATURE_STEP * bump), 2)
 
 
@@ -294,19 +380,23 @@ def temperature_for(req: Dict[str, Any]) -> float:
 # ======================================================================================
 
 def call_ollama(system: str, prompt: str, temperature: float, timeout: float,
-                think: Optional[bool] = None) -> Dict[str, Any]:
+                think: Optional[bool] = None, llm: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    llm = llm or {}
     payload: Dict[str, Any] = {
-        "model": S.MODEL_NAME,
+        "model": llm.get("model") or S.MODEL_NAME,
         "system": system,
         "prompt": prompt,
         "stream": False,
         "keep_alive": -1,
         "options": {
-            "num_ctx": S.NUM_CTX,
-            "num_predict": S.NUM_PREDICT,
+            "num_ctx": llm.get("num_ctx") or S.NUM_CTX,
+            "num_predict": llm.get("num_predict") or S.NUM_PREDICT,
             "temperature": temperature,
         },
     }
+    for key in ("top_p", "top_k"):           # (R1.5.0) only when the request's settings name them
+        if llm.get(key) is not None:
+            payload["options"][key] = llm[key]
     if think is not None:
         payload["think"] = think            # per request; no model reload (R1.4.0-moe)
     request = urllib.request.Request(
@@ -719,6 +809,8 @@ def _base_response(attempt_id: str = "") -> Dict[str, Any]:
         "model_name": S.MODEL_NAME,
         "worker_version": WORKER_VERSION,
         "num_ctx": S.NUM_CTX,
+        "num_predict": S.NUM_PREDICT,
+        "profile": "",
         "temperature": None,
         "think": None,
         "prompt_tokens": None,
@@ -742,21 +834,28 @@ def _generate(req: Dict[str, Any], resp: Dict[str, Any]) -> Optional[str]:
     # ---- 1. is the prompt small enough? -------------------------------------------------
     system = req["system_text"]
     prompt = req["user_text"]
+    llm = req.get("llm") or llm_settings({}, will_generate=False)        # (R1.5.0) the settings for this attempt
+    num_ctx, num_predict = llm["num_ctx"], llm["num_predict"]
+    resp.update({"model_name": llm["model"], "num_ctx": num_ctx, "num_predict": num_predict,
+                 "profile": llm["profile"]})
     est = estimate_tokens(system + prompt)
-    if est + S.NUM_PREDICT > S.NUM_CTX:
+    if est + num_predict > num_ctx:
         raise EngineError(
             "PROMPT_TOO_LARGE",
-            f"The request is about {est} tokens; with room for the reply ({S.NUM_PREDICT}) that exceeds the "
-            f"{S.NUM_CTX}-token window. Shorten the specification, the signatures or the previous code.",
+            f"The request is about {est} tokens; with room for the reply ({num_predict}) that exceeds the "
+            f"{num_ctx}-token window. Shorten the specification, the signatures or the previous code.",
         )
 
     # ---- 2. generation ------------------------------------------------------------------
     temp = temperature_for(req)
     resp["temperature"] = temp
-    think = req["think"] if req.get("think") is not None else S.THINK
+    if llm["from_request"]:
+        think = req.get("think")          # (R1.5.0) exactly as the conductor's profile says (None = not sent)
+    else:
+        think = req["think"] if req.get("think") is not None else S.THINK
     resp["think"] = think
     t0 = time.monotonic()
-    body = call_ollama(system, prompt, temp, S.OLLAMA_TIMEOUT, think)
+    body = call_ollama(system, prompt, temp, llm["timeout"], think, llm)
     resp["timings_ms"]["generation"] = _ms(t0)
 
     raw = str(body.get("response", ""))
@@ -765,22 +864,22 @@ def _generate(req: Dict[str, Any], resp: Dict[str, Any]) -> Optional[str]:
     resp["output_tokens"] = body.get("eval_count")
 
     pe = body.get("prompt_eval_count")
-    if isinstance(pe, int) and pe >= S.NUM_CTX - 16:
+    if isinstance(pe, int) and pe >= num_ctx - 16:
         raise EngineError(
             "PROMPT_TOO_LARGE",
-            f"The model's window filled completely ({pe} of {S.NUM_CTX} tokens), so it did not see the whole request.",
+            f"The model's window filled completely ({pe} of {num_ctx} tokens), so it did not see the whole request.",
         )
     eval_count = body.get("eval_count")
-    if isinstance(pe, int) and isinstance(eval_count, int) and pe + eval_count >= S.NUM_CTX - 16:
+    if isinstance(pe, int) and isinstance(eval_count, int) and pe + eval_count >= num_ctx - 16:
         resp["context_warning"] = (
-            f"Prompt ({pe}) plus reply ({eval_count}) nearly filled the {S.NUM_CTX}-token window; "
+            f"Prompt ({pe}) plus reply ({eval_count}) nearly filled the {num_ctx}-token window; "
             "the model may have lost the start of the request."
         )
 
     if body.get("done_reason") == "length":
         resp.update({
             "status": "FAILED", "stage_reached": "GENERATION", "error_kind": "OUTPUT_TOO_LONG",
-            "message": f"The model's reply hit the {S.NUM_PREDICT}-token output limit, so the file is probably cut off.",
+            "message": f"The model's reply hit the {num_predict}-token output limit, so the file is probably cut off.",
         })
         resp["feedback_text"] = "Your reply was cut off because the file was too long. Write a shorter, simpler version."
         resp["code"] = extract_code(raw) or ""
@@ -862,7 +961,7 @@ def run_attempt(raw_request: Any) -> Dict[str, Any]:
         # keep whatever was already known (timings, partial output) for the conductor's records
         for key in ("timings_ms", "raw_model_reply", "code", "build_output", "build_ok", "test_output",
                     "temperature", "prompt_tokens", "output_tokens", "attempt_folder", "generation_skipped",
-                    "ui_framework", "target_framework_used"):
+                    "ui_framework", "target_framework_used", "model_name", "num_ctx", "num_predict", "profile"):
             failure[key] = resp[key]
         return failure
     except Exception as e:  # last resort: never crash the worker

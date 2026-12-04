@@ -1,6 +1,6 @@
 """check_milestone1.py - self-check for conductor_config.py and database_manager.py
 
-VERSION 1.0.3 (internal names harness -> orchestrator, CR 49; 1.0.2 CR 38: Pinky addresses from the private settings file; 1.0.1 milestone 1)
+VERSION 1.0.4 (model profiles, CR 53; 1.0.3 internal names harness -> orchestrator, CR 49; 1.0.2 CR 38: Pinky addresses from the private settings file; 1.0.1 milestone 1)
 
 What it does: runs about 60 small tests against the settings file and the database
 file. It works in a TEMPORARY folder that is deleted afterwards, so it never touches
@@ -13,6 +13,9 @@ At the end you get either "ALL n CHECKS PASSED" or a list of what failed.
 
 CHANGELOG
 ---------
+1.0.4  2026-12-04  CR 53 (model profiles, conductor_config 2.11.0): the out-of-date PINKY_NUM_CTX (8192) is gone; the
+                   check now asks that the coder's window (CODER_NUM_CTX) comes from the coder profile in
+                   data\model_profiles.json and that the advisor model comes from the advisor profile.
 1.0.3  2026-12-03  CR 49 (rename harness -> orchestrator, internal names):
                    uses ORCHESTRATOR_PRIVATE_SETTINGS (conductor_config 2.10.2).
                    No change in what the program does.
@@ -104,7 +107,10 @@ def main():
               all(hasattr(cfg, n) for n in ["WORKSPACE_ROOT", "PROJECTS_DIR", "BACKUPS_DIR", "STAGING_DIR", "TOOLS_DIR",
                                               "DATABASE_PATH", "GEMINI_CLOUD_MODEL", "DEFAULT_TEMPERATURE",
                                               "MAX_RESPONSE_TOKENS", "LOG_TRUNCATION_LIMIT"]))
-        check("Pinky context size recorded as 8192", cfg.PINKY_NUM_CTX == 8192)
+        check("coder window and advisor model come from the profile list (CR 53)",
+              cfg.CODER_NUM_CTX == cfg.MODEL_PROFILES.one("coder").num_ctx
+              and cfg.GEMINI_CLOUD_MODEL == cfg.MODEL_PROFILES.one("advisor").model
+              and not hasattr(cfg, "PINKY_NUM_CTX"))
 
         # ------------------------------------------------------------------
         print("\n[2] Database creation")

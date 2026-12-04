@@ -1,6 +1,6 @@
 r"""run_engine.py - ZenBook Conductor: the run engine (one step at a time, one try at a time).
 
-VERSION 1.8.1  (harness -> orchestrator, CR 48; 1.8.0 model check before a run, CR 45; 1.7.2 help text: no Pinky address, CR 38; 1.7.1 new folder layout, CR 21; 1.7.0 split into parts; 1.6.0 milestone 9; 1.5.0 milestone 8; 1.3.0 milestone 7)
+VERSION 1.9.0  (model profiles + model-switch step, CR 53; 1.8.1 harness -> orchestrator, CR 48; 1.8.0 model check before a run, CR 45; 1.7.2 help text: no Pinky address, CR 38; 1.7.1 new folder layout, CR 21; 1.7.0 split into parts; 1.6.0 milestone 9; 1.5.0 milestone 8; 1.3.0 milestone 7)
 
 What it does
   Takes the next ready step of a project from the database, sends Pinky ONE try at a time, records every
@@ -43,6 +43,9 @@ Usage (from C:\AI\Orchestrator\code):
     python run_engine.py --project m4_greeter --retry-step 3
                                                            a halted step gets a fresh 9 tries (history kept)
   Options:
+    --use ROLE=PROFILE        (1.9.0) use another model profile for this run (repeatable): roles coder and advisor,
+                              profiles from data\model_profiles.json (python model_profiles.py lists them), e.g.
+                              --use coder=qwen36-code-32k
     --host ADDRESS            use only this Pinky address (default: the addresses in data\private_settings.json,
                               LAN first, then Tailscale)
     --force-code FILE         TESTING ONLY: Pinky's AI is skipped and the code in FILE is built and tested on
@@ -81,6 +84,22 @@ WHERE THINGS ARE (1.7.0)
 
 CHANGELOG
 ---------
+1.9.0  2026-12-04  MODEL PROFILES AND THE MODEL-SWITCH STEP (CR 53, backlog A2 + A3; the user's rule: the LLM is a
+                   selection, never hard-coded).
+                   * The coder is a PROFILE (data\model_profiles.json, role "coder"; --use coder=NAME for one run).
+                     Every request to Pinky carries the profile: 'profile', 'model', 'think' and 'options' (window,
+                     reply size, temperature with its rise per try, top_p/top_k, time limit). Pinky worker R1.5.0
+                     uses exactly these (it refuses a model that is not on its approved list).
+                   * The advisor is a profile too (role "advisor"; --use advisor=NAME).
+                   * Before step 1 (replaces the CR 45 model check): (a) Pinky's worker must say it takes the model
+                     settings from the conductor (an older worker would quietly use its own model) - else [STOP];
+                     (b) THE MODEL-SWITCH STEP (engine/model_switch.py): ask Ollama what is loaded, unload anything
+                     else (or the same model at another window size), load the coder profile's model at its window
+                     size, time the load, STOP if more than one model is loaded, STOP at 0% on the graphics card.
+                     Each switch is written to data\tools\model_switch_log.jsonl and shown on screen (run log).
+                   * Every try records its profile and the full settings (attempts.model_profile and
+                     attempts.model_settings_json, added to the database automatically).
+                   * Skipped with --force-code (no AI is used), as before.
 1.8.1  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
                    text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
                    entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
@@ -212,8 +231,10 @@ from engine.advice import (ADVICE_REPLY_NAME, ADVICE_MAX_CHARS, ADVICE_SYSTEM, A
 from engine.blame import BLAME_KINDS, crash_class, blame_class, BlameSteps                           # noqa: F401
 from engine.finish import FinishSteps                                                               # noqa: F401
 from engine.status import show_status                                                               # noqa: F401
+from engine.model_switch import switch_model, check_worker, log_switch                               # noqa: F401
+import model_profiles as MP
 
-ENGINE_VERSION = "1.8.1"
+ENGINE_VERSION = "1.9.0"
 
 
 class RunEngine(AdviceSteps, BlameSteps, FinishSteps):
@@ -224,7 +245,8 @@ class RunEngine(AdviceSteps, BlameSteps, FinishSteps):
                  advisor=None, force_code: str = "", verifier=None,
                  probe_timeout: float = cfg.HEARTBEAT_PING_TIMEOUT,
                  attempt_timeout: float = cfg.LONG_READ_SOCKET_TIMEOUT, run_mode: str = "auto",
-                 ask: Callable[[str], str] = input, model_check: Optional[Callable[[], Tuple[bool, str]]] = None):
+                 ask: Callable[[str], str] = input, model_check: Optional[Callable[[], Tuple[bool, str]]] = None,
+                 coder_profile=None):
         self.db = db
         self.hosts = tuple(hosts) if hosts else tuple(cfg.PINKY_HOSTS)
         self.port = port
@@ -240,6 +262,7 @@ class RunEngine(AdviceSteps, BlameSteps, FinishSteps):
         self.ask = ask
         self._advice_stop_reason = ""
         self.model_check = model_check      # (1.8.0) None = no model check (e.g. the checks' fake Pinky)
+        self.coder_profile = coder_profile or cfg.CODER_PROFILE     # (1.9.0) the coder's model and settings
 
     # ------------------------------------------------------------------ project folders
     def project_paths(self, project: Dict[str, Any]) -> Dict[str, Path]:
@@ -474,6 +497,7 @@ class RunEngine(AdviceSteps, BlameSteps, FinishSteps):
                 payload["ui_framework"] = ui
             if self.force_code:
                 payload["code_override"] = self.force_code
+            payload.update(self.coder_profile.pinky_fields())     # (1.9.0) the model and its settings (CR 53)
             # the model's COMPLETE instructions come from the language pack (1.6.0; Pinky has none of its own)
             WO.add_model_texts(payload)
             label = f"round {rnd}/{pos['max_rounds']}, try {tr}/{pos['tries_per_round']}"
@@ -527,6 +551,9 @@ class RunEngine(AdviceSteps, BlameSteps, FinishSteps):
                 test_ms=int(t.get("test") or 0),
                 model_name=resp.get("model_name") or "",
                 worker_version=resp.get("worker_version") or "",
+                model_profile="" if resp.get("worker_version") == "conductor" else self.coder_profile.name,
+                model_settings=({} if resp.get("worker_version") == "conductor"
+                                else self.coder_profile.settings()),
             )
 
             # ---- machinery problem: record, do not count, stop -----------------------------------------
@@ -688,6 +715,19 @@ class RunEngine(AdviceSteps, BlameSteps, FinishSteps):
         return result
 
 
+def before_run(coder_profile, hosts) -> Tuple[bool, str]:
+    """(1.9.0) Before step 1: Pinky's worker must take the model settings from the conductor, then the model-switch
+    step makes Ollama hold exactly the coder profile's model (engine/model_switch.py). Returns (ok, line)."""
+    ok, line = check_worker(hosts, cfg.PINKY_PORT, cfg.HEARTBEAT_PING_TIMEOUT + 3.0)
+    if not ok:
+        return False, line
+    _say(line)
+    result = switch_model(coder_profile, hosts, cfg.OLLAMA_PORT, cfg.MODEL_CHECK_TIMEOUT, cfg.MODEL_LOAD_TIMEOUT,
+                          cfg.MODEL_UNLOAD_TIMEOUT, say=_say)
+    log_switch(result.record, result.ok, result.message, "run_engine.py", cfg.TOOLS_DIR)
+    return result.ok, result.message
+
+
 def main(argv: List[str]) -> int:
     ap = argparse.ArgumentParser(description="Conductor run engine (milestones 4, 5, 7 and 8).")
     ap.add_argument("--project", required=True, help="project name, e.g. m4_greeter")
@@ -698,7 +738,18 @@ def main(argv: List[str]) -> int:
     ap.add_argument("--force-code", default="", help="TESTING: build this file's code instead of asking the AI")
     ap.add_argument("--advisor", choices=("gemini", "manual"), default="gemini",
                     help="who gives the advice between rounds (default gemini)")
+    ap.add_argument("--use", action="append", default=[], metavar="ROLE=PROFILE",
+                    help="another model profile for this run (roles: coder, advisor); repeatable")
     args = ap.parse_args(argv[1:])
+
+    try:                                                  # (1.9.0) the model selection for this run
+        overrides = MP.parse_use(args.use)
+        MP.check_use(cfg.MODEL_PROFILES, overrides, ("coder", "advisor"))
+        coder_profile = cfg.MODEL_PROFILES.one("coder", overrides)
+        advisor_profile = cfg.MODEL_PROFILES.one("advisor", overrides)
+    except MP.ProfileError as e:
+        _say(f"[STOP] {e}")
+        return 2
 
     db = DatabaseManager()
     project = db.get_project(project_name=args.project)
@@ -727,17 +778,16 @@ def main(argv: List[str]) -> int:
     if args.advisor == "gemini" and not args.retry_step:
         from gemini_client import GeminiError
         try:
-            advisor = GeminiAdvisor()
+            advisor = GeminiAdvisor(profile=advisor_profile)
         except GeminiError as e:
             _say(f"[STOP] The Gemini advisor cannot be used: [{e.kind}] {e.message}")
             _say("Nothing was sent to Pinky. Fix it, or run with --advisor manual.")
             return 1
+    hosts = [args.host] if args.host else list(cfg.PINKY_HOSTS)
     engine = RunEngine(db, hosts=[args.host] if args.host else None, force_code=force_code,
                        advisor=advisor if advisor is not None else ManualAdvisor(cfg.TOOLS_DIR),
-                       run_mode=cfg.PROGRAM_RUN_MODE,
-                       model_check=lambda: check_coder_model(
-                           [args.host] if args.host else cfg.PINKY_HOSTS, cfg.OLLAMA_PORT, cfg.CODER_MODEL,
-                           cfg.CODER_NUM_CTX, cfg.MODEL_CHECK_TIMEOUT, cfg.MODEL_LOAD_TIMEOUT, say=_say))
+                       run_mode=cfg.PROGRAM_RUN_MODE, coder_profile=coder_profile,
+                       model_check=lambda: before_run(coder_profile, hosts))
 
     if args.retry_step:
         engine.retry_step(args.retry_step)
@@ -751,6 +801,9 @@ def main(argv: List[str]) -> int:
          f"{cfg.PINKY_TRIES_PER_ROUND} tries x {cfg.MAX_ROUNDS} rounds  |  Pinky: "
          f"{', '.join(engine.hosts)} port {engine.port}")
     _say(f"Advice between rounds: {engine.advisor.name}   |   program check runs: {engine.run_mode}")
+    _say(f"Coder profile: {coder_profile.one_line()}")
+    if args.advisor == "gemini":
+        _say(f"Advisor profile: {advisor_profile.one_line()}")
     if force_code:
         _say(f"TESTING MODE: every try builds the code from {args.force_code} (no AI).")
     result = engine.run_project(pid, only_one=args.one)

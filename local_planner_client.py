@@ -1,6 +1,6 @@
 r"""local_planner_client.py - ZenBook Conductor: the door to the LOCAL PLANNER (Qwen 3.6 in Ollama on Pinky).
 
-VERSION 1.0.2  (harness -> orchestrator, CR 48; 1.0.1 help text for the new folder layout, CR 22; 2026-11-29, CR 17; design agreed by the user 00:52: "Two seats on Pinky", design.md)
+VERSION 1.1.0  (model profiles, CR 53; 1.0.2 harness -> orchestrator, CR 48; 1.0.1 help text for the new folder layout, CR 22; 2026-11-29, CR 17; design agreed by the user 00:52: "Two seats on Pinky", design.md)
 
 What it is
   The second door next to gemini_client.py. ingest.py asks it for the OUTLINE and the WORK ORDERS when it runs with
@@ -42,6 +42,8 @@ Failure kinds (PlannerError.kind)
   BAD_JSON          JSON was requested but the reply is not valid JSON
 
 Command line (from C:\AI\Orchestrator\code):
+    python local_planner_client.py ping PROFILE    (1.1.0) the same with any ollama profile of data\model_profiles.json
+                                           (e.g. a newly added model), so a new profile can be tried with one call
     python local_planner_client.py ping    one tiny call: finds Ollama, checks the model, asks for a JSON reply with
                                            the planner settings (64K, thinking on) and shows the time. Needs Pinky's
                                            Ollama with the model; the first call may include loading it (about 22 s
@@ -49,6 +51,12 @@ Command line (from C:\AI\Orchestrator\code):
 
 CHANGELOG
 ---------
+1.1.0  2026-12-04  MODEL PROFILES (CR 53, backlog A2). The door's model and settings come from a PROFILE (default: the
+                   local_planner role's profile in data\model_profiles.json, which holds the values used so far):
+                   LocalPlannerClient(profile=...). model= still works (ingest --model): the named Ollama model with
+                   the profile's settings. Every log line records the profile and its settings. 'ping PROFILE' tries
+                   any ollama profile with one small call. switch= (ingest 1.6.0) runs the model-switch step once,
+                   before the first call. The rules (serial, size checks, no retries) are unchanged.
 1.0.2  2026-12-03  text only (CR 48, the project is renamed from "harness" to "orchestrator"): help
                    text, comments and messages say "orchestrator" and the folder C:\AI\Orchestrator (CR 44). Older
                    entries keep the words of their time. Internal names (HARNESS_..., HarnessLayoutProbe) follow in
@@ -75,7 +83,7 @@ if str(HERE) not in sys.path:
 
 import conductor_config as cfg
 
-CLIENT_VERSION = "1.0.2"
+CLIENT_VERSION = "1.1.0"
 DOOR_NAME = "local"
 
 
@@ -134,25 +142,30 @@ def _strip_fences(text: str) -> str:
 class LocalPlannerClient:
     def __init__(self, model: str = "", hosts=None, ollama_port: Optional[int] = None,
                  worker_port: Optional[int] = None, transport: Optional[Callable[..., Dict[str, Any]]] = None,
-                 log_path: Optional[Path] = None, say: Callable[[str], None] = print):
-        self.models = [model.strip() or cfg.LOCAL_PLANNER_MODEL]
+                 log_path: Optional[Path] = None, say: Callable[[str], None] = print, profile=None,
+                 switch: Optional[Callable[[], None]] = None):
+        self.profile = profile or cfg.LOCAL_PLANNER_PROFILE          # (1.1.0) the model and its settings
+        if not self.profile.is_local:
+            raise PlannerError("BAD_PROFILE", f"Profile '{self.profile.name}' is a {self.profile.provider} profile; "
+                                              "the local planner door needs an ollama profile.")
+        self.models = [model.strip() or self.profile.model]
         self.fallbacks: List[Any] = []                 # always empty: this door never switches models
         self.hosts = tuple(hosts or cfg.PINKY_HOSTS)
         self.ollama_port = int(ollama_port or cfg.OLLAMA_PORT)
         self.worker_port = int(worker_port or cfg.PINKY_PORT)
-        self.num_ctx = int(cfg.LOCAL_PLANNER_NUM_CTX)
-        self.num_predict = int(cfg.LOCAL_PLANNER_NUM_PREDICT)
-        self.think = bool(cfg.LOCAL_PLANNER_THINK)
-        self.timeout = float(cfg.LOCAL_PLANNER_TIMEOUT)
-        self.options = {"temperature": float(cfg.LOCAL_PLANNER_TEMPERATURE),
-                        "top_p": float(cfg.LOCAL_PLANNER_TOP_P),
-                        "top_k": int(cfg.LOCAL_PLANNER_TOP_K)}
+        self.num_ctx = int(self.profile.num_ctx)
+        self.num_predict = int(self.profile.num_predict)
+        self.think = self.profile.think                # True / False / None (None = the model cannot think: not sent)
+        self.timeout = float(self.profile.timeout)
+        self.chars_per_token = float(self.profile.chars_per_token)
+        self.options = {k: v for k, v in self.profile.ollama_options().items() if k not in ("num_ctx", "num_predict")}
         self.transport = transport or http_transport
         self.log_path = Path(log_path) if log_path else None
         self.say = say
         self.host: Optional[str] = None
         self.calls_sent = 0
         self.door = DOOR_NAME
+        self.switch = switch                           # (1.1.0) the model-switch step, run once before the first call
 
     @property
     def model(self) -> str:
@@ -210,27 +223,31 @@ class LocalPlannerClient:
         """Returns {text, thinking, finish_reason, prompt_tokens, output_tokens, seconds, tries, model}.
         temperature and max_tokens are accepted (same calls as GeminiClient) but the door's own settings are used;
         the values asked for are written into the log."""
-        estimate = int((len(system) + len(prompt)) / float(cfg.LOCAL_PLANNER_CHARS_PER_TOKEN))
+        estimate = int((len(system) + len(prompt)) / self.chars_per_token)
         if estimate + self.num_predict > self.num_ctx:
             raise PlannerError("PROMPT_TOO_LARGE", f"{purpose or 'request'}: about {estimate} tokens of prompt + "
                                                    f"{self.num_predict} for the reply do not fit the {self.num_ctx}-"
                                                    "token window. Nothing was sent.")
+        if self.switch is not None:                    # (1.1.0) once: make Ollama hold exactly this profile's model
+            switch, self.switch = self.switch, None
+            switch()
         host = self.find()
         self.check_worker_idle()
         body: Dict[str, Any] = {
             "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
             "stream": False,
-            "think": self.think,
             "options": dict(self.options, num_ctx=self.num_ctx, num_predict=self.num_predict),
         }
+        if self.think is not None:
+            body["think"] = self.think
         if json_mode:
             body["format"] = "json"
         url = f"http://{host}:{self.ollama_port}/api/chat"
         self.calls_sent += 1
         sent_at = datetime.datetime.now().isoformat(timespec="seconds")
-        self.say(f"  [Local planner] {self.model} on {host}: {purpose or 'request'} (thinking "
-                 f"{'on' if self.think else 'off'}, up to {self.timeout:.0f} s) ...")
+        self.say(f"  [Local planner] {self.model} on {host}: {purpose or 'request'} (profile {self.profile.name}, "
+                 f"thinking {'on' if self.think else 'off'}, up to {self.timeout:.0f} s) ...")
         started = time.monotonic()
         answer: Dict[str, Any] = {}
         error: Optional[PlannerError] = None
@@ -263,6 +280,7 @@ class LocalPlannerClient:
                    "reply": text, "finish_reason": finish, "prompt_tokens": p_tok, "output_tokens": o_tok,
                    "num_ctx": self.num_ctx, "num_predict": self.num_predict, "think": self.think,
                    "options_used": self.options, "asked_temperature": temperature, "asked_max_tokens": max_tokens,
+                   "profile": self.profile.name, "profile_settings": self.profile.settings(),
                    "error": f"{error.kind}: {error.message}" if error else ""})
         if error is not None:
             self.say(f"  [Local planner] {self.model}: {error.kind} after {secs:.0f} s")
@@ -285,15 +303,23 @@ class LocalPlannerClient:
 # ping
 # ======================================================================================
 
-def ping() -> int:
-    print(f"local_planner_client {CLIENT_VERSION} ping   model: {cfg.LOCAL_PLANNER_MODEL}   context "
-          f"{cfg.LOCAL_PLANNER_NUM_CTX}   thinking {'on' if cfg.LOCAL_PLANNER_THINK else 'off'}   "
-          f"time limit {cfg.LOCAL_PLANNER_TIMEOUT:.0f} s")
+def ping(profile_name: str = "") -> int:
+    import model_profiles as MP
+    try:
+        profile = cfg.MODEL_PROFILES.profile(profile_name) if profile_name else cfg.LOCAL_PLANNER_PROFILE
+    except MP.ProfileError as e:
+        print(f"PING FAILED  {e}")
+        return 1
+    if not profile.is_local:
+        print(f"PING FAILED  '{profile.name}' is a {profile.provider} profile; for Gemini use: python try_model.py "
+              f"{profile.model}")
+        return 1
+    print(f"local_planner_client {CLIENT_VERSION} ping   {profile.one_line()}")
     print(f"  Pinky addresses: {', '.join(cfg.PINKY_HOSTS)}  (Ollama port {cfg.OLLAMA_PORT}, worker port "
           f"{cfg.PINKY_PORT})")
     log = cfg.TOOLS_DIR / "local_planner_ping_log.jsonl"
     try:
-        client = LocalPlannerClient(log_path=log)
+        client = LocalPlannerClient(log_path=log, profile=profile)
         host = client.find()
         print(f"  Ollama answered at {host}; model {client.model} is present")
         t0 = time.monotonic()
@@ -315,6 +341,6 @@ def ping() -> int:
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "ping":
         import run_log
-        sys.exit(run_log.run("local_planner_client", ping))
+        sys.exit(run_log.run("local_planner_client", lambda: ping(sys.argv[2] if len(sys.argv) > 2 else "")))
     print(__doc__)
     sys.exit(2)

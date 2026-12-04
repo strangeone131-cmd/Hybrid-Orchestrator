@@ -1,7 +1,7 @@
 r"""ingest.py - ZenBook Conductor: design document -> Gemini outline + timeline -> your approval -> one WORK ORDER
 per class -> automatic review -> steps.
 
-VERSION 1.5.3  (model texts harness -> orchestrator, CR 50; 1.5.2 harness -> orchestrator, CR 48; 1.5.1 new folder layout, CR 21; 1.5.0 two doors: local planner + Gemini review, CR 17; 1.4.0 split into parts; 1.3.4 milestone 9)
+VERSION 1.6.1  (model profiles, CR 53, with a review fix; 1.5.3 model texts harness -> orchestrator, CR 50; 1.5.2 harness -> orchestrator, CR 48; 1.5.1 new folder layout, CR 21; 1.5.0 two doors: local planner + Gemini review, CR 17; 1.4.0 split into parts; 1.3.4 milestone 9)
 
 Usage (from C:\AI\Orchestrator\code; a short name such as DD\hello_window.md is found in the data folder):
     python ingest.py DD\hello_window.md                      project name = the file name (hello_window)
@@ -20,6 +20,10 @@ Usage (from C:\AI\Orchestrator\code; a short name such as DD\hello_window.md is 
                                                              use ONLY this Gemini model for this run (instead of the
                                                              chain in conductor_config.GEMINI_PLANNER_MODELS), e.g. to
                                                              compare models; its time limit still comes from the settings
+    python ingest.py DD\hello_window.md --use planner=gemini-3.5-flash-lite
+                                                             (1.6.0) another model PROFILE for this run (repeatable;
+                                                             roles planner, local_planner, reviewer; profiles from
+                                                             data\model_profiles.json, a chain as ROLE=A,B)
     python ingest.py DD\hello_window.md --project hw_local --planner local
                                                              (1.5.0) PLAN WITH THE LOCAL PLANNER (Qwen 3.6 on Pinky,
                                                              local_planner_client.py): outline and work orders come from
@@ -61,6 +65,17 @@ WHERE THINGS ARE (1.4.0)
 
 CHANGELOG
 ---------
+1.6.1  2026-12-04  independent review (before CR 53 was applied): with --planner local --model NAME the
+                   model-switch step loaded the profile's model while the planner then called NAME (Ollama would
+                   then swap on its own, and the switch log named the wrong model). The switch now loads NAME at the
+                   profile's window; the INGESTED event names the profile and the model.
+1.6.0  2026-12-04  MODEL PROFILES (CR 53, backlog A2 + A3). The planning models are a SELECTION from
+                   data\model_profiles.json: role "planner" (the Gemini chain), "local_planner" (--planner local) and
+                   "reviewer" (the Gemini review of a local plan). --use ROLE=PROFILE changes one for this run;
+                   --model still names one model directly. With --planner local the MODEL-SWITCH STEP runs before the
+                   first planning call (unload others, load the profile's model at its window size, time it, stop if
+                   two are loaded; engine/model_switch.py) - not at all when every work order is reused. The
+                   INGESTED event records the profiles used. Nothing else changed.
 1.5.3  2026-12-03  CR 50 (rename harness -> orchestrator, texts the models read):
                    uses ORCHESTRATOR_BRIEFING (planning/instructions 1.0.1); the problem lists sent back to Gemini
                    say "THE ORCHESTRATOR" (were "THE HARNESS").
@@ -201,6 +216,7 @@ from database_manager import DatabaseManager
 import work_order as WO
 from gemini_client import GeminiClient, GeminiError
 from local_planner_client import LocalPlannerClient, PlannerError   # (1.5.0) the local planner door
+import model_profiles as MP                                          # (1.6.0) the model selection
 
 # (1.4.0) the parts of the ingestion; every name is still offered here, so other files and the checks see no change
 from planning.basics import APP_KINDS, ROLES, UNIT_TYPES, MAX_CLASSES, MAX_TIMELINE, MAX_OUTLINE_ROUNDS, TEMP_OUTLINE, TEMP_PROMPT, TEMP_REVIEW, APPROVED_FILE, _IDENT, _NAMESPACE, _CS_KEYWORDS, _say, IngestError, timeline_log_lines  # noqa: F401,E501
@@ -208,7 +224,7 @@ from planning.instructions import ORCHESTRATOR_BRIEFING, OUTLINE_SYSTEM, WORK_OR
 from planning.checks import check_outline, _signature_problems, _is_constructor, _is_value_method, check_class_work_order  # noqa: F401,E501
 from planning.files import outline_markdown, outline_screen, _backup_folder  # noqa: F401,E501
 
-INGEST_VERSION = "1.5.3"
+INGEST_VERSION = "1.6.1"
 
 class Ingestion:
     def __init__(self, db: DatabaseManager, client: GeminiClient, ask: Callable[[str], str] = input,
@@ -531,9 +547,11 @@ class Ingestion:
                                                   "model": self.client.model,
                                                   "fallbacks": getattr(self.client, "fallbacks", []),
                                                   "planner_door": getattr(self.client, "door", "gemini"),
+                                                  "planner_profiles": getattr(self.client, "profile_names", []),
                                                   **({"gemini_calls": self.reviewer.calls_sent,
                                                       "planner_calls": self.client.calls_sent,
                                                       "review_model": self.reviewer.model,
+                                                      "review_profiles": getattr(self.reviewer, "profile_names", []),
                                                       "review_fallbacks": getattr(self.reviewer, "fallbacks", [])}
                                                      if self.separate_review else {})},
                                     description=f"Ingested {doc_path.name}: {len(classes)} steps.")
@@ -559,6 +577,29 @@ def planner_models(override: str = "") -> Tuple[str, ...]:
     name = (override or "").strip()
     return (name,) if name else tuple(cfg.GEMINI_PLANNER_MODELS)
 
+def local_switch_profile(profile, model: str = ""):
+    """(1.6.1, review) With --planner local --model NAME the planner calls NAME with the profile's settings, so the
+    model-switch step must load NAME, not the profile's own model. Returns the profile, or a copy naming NAME."""
+    name = (model or "").strip()
+    if not name or name == profile.model:
+        return profile
+    import copy
+    other = copy.copy(profile)
+    other.model = name
+    return other
+
+
+def switch_before_planning(profile) -> None:
+    """(1.6.0) The model-switch step before the local planner's first call. Raises PlannerError to stop."""
+    from engine.model_switch import switch_model, log_switch
+    result = switch_model(profile, cfg.PINKY_HOSTS, cfg.OLLAMA_PORT, cfg.MODEL_CHECK_TIMEOUT, cfg.MODEL_LOAD_TIMEOUT,
+                          cfg.MODEL_UNLOAD_TIMEOUT, say=_say)
+    log_switch(result.record, result.ok, result.message, "ingest.py", cfg.TOOLS_DIR)
+    if not result.ok:
+        raise PlannerError("MODEL_SWITCH", result.message)
+    _say(f"Model switch: {result.message}")
+
+
 def main(argv: List[str]) -> int:
     ap = argparse.ArgumentParser(description="Design document -> outline -> work orders -> steps.")
     ap.add_argument("document", help=r"the design document, e.g. DD\hello_window.md")
@@ -571,9 +612,20 @@ def main(argv: List[str]) -> int:
     ap.add_argument("--model", default="", help="use only this planning model for this run (Gemini door: e.g. "
                                                 "gemini-3.5-flash-lite; local door: the Ollama model name)")
     ap.add_argument("--planner", choices=("gemini", "local"), default=cfg.PLANNER_DOOR,
-                    help=f"which door plans (default {cfg.PLANNER_DOOR}): gemini, or local = Qwen 3.6 on Pinky "
-                         "(the review stays with Gemini)")
+                    help=f"which door plans (default {cfg.PLANNER_DOOR}): gemini, or local = the local_planner "
+                         "profile on Pinky (the review stays with Gemini)")
+    ap.add_argument("--use", action="append", default=[], metavar="ROLE=PROFILE",
+                    help="another model profile for this run (roles: planner, local_planner, reviewer); repeatable")
     args = ap.parse_args(argv[1:])
+    try:                                                  # (1.6.0) the model selection for this run
+        overrides = MP.parse_use(args.use)
+        MP.check_use(cfg.MODEL_PROFILES, overrides, ("planner", "local_planner", "reviewer"))
+        planner_chain = cfg.MODEL_PROFILES.chain("planner", overrides)
+        local_profile = cfg.MODEL_PROFILES.one("local_planner", overrides)
+        review_chain = cfg.MODEL_PROFILES.chain("reviewer", overrides)
+    except MP.ProfileError as e:
+        _say(f"[STOP] {e}")
+        return 2
     doc_path = Path(args.document)
     if not doc_path.is_absolute():
         doc_path = cfg.WORKSPACE_ROOT / doc_path        # the data folder (CR 21)
@@ -583,10 +635,18 @@ def main(argv: List[str]) -> int:
     name = args.project or re.sub(r"[^A-Za-z0-9_\-]", "_", doc_path.stem)
     try:
         if args.planner == "local":
-            client = LocalPlannerClient(model=args.model)
-            reviewer = GeminiClient(model=tuple(cfg.GEMINI_REVIEW_MODELS))
+            switch_profile = local_switch_profile(local_profile, args.model)      # (1.6.1) --model is loaded
+            client = LocalPlannerClient(model=args.model, profile=local_profile,
+                                        switch=lambda: switch_before_planning(switch_profile))
+            client.profile_names = [local_profile.name + (f" (model {switch_profile.model})"
+                                                          if switch_profile is not local_profile else "")]
+            _say(f"Local planner profile: {switch_profile.one_line()}")
+            reviewer = GeminiClient(model=tuple(p.model for p in review_chain))
+            reviewer.profile_names = [p.name for p in review_chain]
         else:
-            client = GeminiClient(model=planner_models(args.model))
+            client = GeminiClient(model=planner_models(args.model) if args.model
+                                  else tuple(p.model for p in planner_chain))
+            client.profile_names = [] if args.model else [p.name for p in planner_chain]
             reviewer = None
         Ingestion(DatabaseManager(), client, reviewer=reviewer).run(doc_path, name, replace=args.replace,
                                                                     reuse_outline=args.reuse_outline,

@@ -1,6 +1,6 @@
 r"""conductor_config.py - ZenBook Conductor: the ONE place for settings.
 
-VERSION 2.10.2  (internal names harness -> orchestrator, CR 49; 2.10.1 harness -> orchestrator, CR 48; 2.10.0 model check before a run, CR 45; 2.9.0 Pinky addresses moved to the data folder, CR 38; 2.8.0 new folder layout, CR 21; 2.7.0 local planner door, CR 17; 2.6.0 milestone 9; 2.5.0 milestone 8; 2.3.0 real Gemini limits;
+VERSION 2.11.0  (model profiles, CR 53; 2.10.2 internal names harness -> orchestrator, CR 49; 2.10.1 harness -> orchestrator, CR 48; 2.10.0 model check before a run, CR 45; 2.9.0 Pinky addresses moved to the data folder, CR 38; 2.8.0 new folder layout, CR 21; 2.7.0 local planner door, CR 17; 2.6.0 milestone 9; 2.5.0 milestone 8; 2.3.0 real Gemini limits;
                 2.0.0 milestone 1)
 
 Every other conductor file reads its settings from here. Nothing else should
@@ -8,6 +8,16 @@ hard-code an address, a folder, a timeout or a retry limit.
 
 CHANGELOG
 ---------
+2.11.0  2026-12-04  THE MODELS ARE A SELECTION (CR 53, backlog A2; the user's rule: "the LLM should NOT be hard coded
+                    but a selection"). Section 3 no longer names any model or model setting: they come from the list
+                    data\model_profiles.json (model_profiles.py 1.0.0 reads and checks it; ORCHESTRATOR_MODEL_PROFILES
+                    names another file). NEW MODEL_PROFILES (the catalogue), MODEL_PROFILES_PATH, CODER_PROFILE,
+                    LOCAL_PLANNER_PROFILE, ADVISOR_PROFILE, MODEL_UNLOAD_TIMEOUT 60 s (the model-switch step).
+                    The older names (CODER_MODEL, CODER_NUM_CTX, LOCAL_PLANNER_*, GEMINI_CLOUD_MODEL,
+                    GEMINI_PLANNER_MODELS, GEMINI_REVIEW_MODELS, GEMINI_PLANNER_TIMEOUTS, GEMINI_MODEL_SPACING) are
+                    FILLED FROM THE LIST, with the same values as before, so every other file keeps working.
+                    REMOVED PINKY_LLM_MODEL "pinky-coder" and PINKY_NUM_CTX 8192 (out of date since 2026-11-28 and
+                    only printed). The settings list shows the profile file and each role's profile.
 2.10.2  2026-12-03  CR 49 (rename harness -> orchestrator, internal names):
                     the environment variable for another private settings file is now ORCHESTRATOR_PRIVATE_SETTINGS
                     (was HARNESS_PRIVATE_SETTINGS; only the checks set it).
@@ -121,7 +131,7 @@ import os
 import json
 from pathlib import Path
 
-CONFIG_VERSION = "2.10.2"
+CONFIG_VERSION = "2.11.0"
 
 # ==============================================================================
 # 1. WORKSPACE & FILE SYSTEM PATHS
@@ -218,51 +228,56 @@ LONG_READ_SOCKET_TIMEOUT: float = 300.0      # seconds to wait for one full Pink
 
 
 # ==============================================================================
-# 3. AI MODELS
+# 3. AI MODELS  (2.11.0, CR 53: THE MODELS ARE A SELECTION, NOT PART OF THE CODE)
+# Which LLM does which job, and with which settings, is written in ONE list in the data folder:
+#     data\model_profiles.json   (read and checked by model_profiles.py; ORCHESTRATOR_MODEL_PROFILES names another)
+# Each ROLE (coder, local_planner, planner, reviewer, advisor, checker) names its default PROFILE there; one run can
+# choose another with --use ROLE=PROFILE. The names below are FILLED FROM THAT LIST so the older files keep working:
+# do not type model names or model settings here - change the list instead.
 # ==============================================================================
-GEMINI_CLOUD_MODEL: str = "gemini-3.5-flash-lite"      # advice between rounds (fast)
-GEMINI_PLANNER_MODELS: tuple = ("gemini-3.6-flash",      # ingestion: tried first (20 requests per day)
-                                 "gemini-3.5-flash-lite") # only if 3.6 fails; last, so it gets the normal retries
-GEMINI_PLANNER_TIMEOUTS: dict = {"gemini-3.8-flash": 30.0,    # seconds one call may take before giving up
-                                 "gemini-3.6-flash": 120.0,
-                                 "gemini-3.5-flash-lite": 120.0}
-GEMINI_MODEL_SPACING: dict = {"gemini-3.8-flash": 12.0,       # seconds between two sends (5 per minute)
-                              "gemini-3.6-flash": 12.0,
-                              "gemini-3.5-flash-lite": 4.5,    # 15 per minute
-                              "gemini-3.1-flash-lite": 4.5}
-GEMINI_DEFAULT_TIMEOUT: float = 120.0            # any model not listed above (e.g. the advice model)
+import model_profiles as _MP
+
+try:
+    MODEL_PROFILES = _MP.load()                  # the catalogue: profiles + the default profile of each role
+except _MP.ProfileError as _e:
+    raise RuntimeError(str(_e)) from None
+MODEL_PROFILES_PATH = MODEL_PROFILES.path
+
+CODER_PROFILE = MODEL_PROFILES.one("coder")                     # writes one class on Pinky
+LOCAL_PLANNER_PROFILE = MODEL_PROFILES.one("local_planner")     # plans with --planner local
+ADVISOR_PROFILE = MODEL_PROFILES.one("advisor")                 # advice in words between rounds
+
+GEMINI_CLOUD_MODEL: str = ADVISOR_PROFILE.model                 # advice between rounds
+GEMINI_PLANNER_MODELS: tuple = tuple(p.model for p in MODEL_PROFILES.chain("planner"))   # ingestion: first that works
+GEMINI_REVIEW_MODELS: tuple = tuple(p.model for p in MODEL_PROFILES.chain("reviewer"))   # review of a local plan
+GEMINI_PLANNER_TIMEOUTS: dict = MODEL_PROFILES.gemini_table("timeout")   # seconds one call may take, per model
+GEMINI_MODEL_SPACING: dict = MODEL_PROFILES.gemini_table("spacing")      # seconds between two sends, per model
+GEMINI_DEFAULT_TIMEOUT: float = 120.0            # a Gemini model that is in no profile (only try_model.py tests those)
 GEMINI_PLANNER_MAX_TOKENS: int = 16384
-GEMINI_MIN_SECONDS_BETWEEN_CALLS: float = 4.5    # spacing for a model not in GEMINI_MODEL_SPACING; retries too
+GEMINI_MIN_SECONDS_BETWEEN_CALLS: float = 4.5    # spacing for a model in no profile; retries too
 DEFAULT_TEMPERATURE: float = 0.2
 MAX_RESPONSE_TOKENS: int = 8192                  # Gemini reply size limit per request
 LOG_TRUNCATION_LIMIT: int = 50                   # line tail kept for log storage
-GEMINI_REVIEW_MODELS: tuple = GEMINI_PLANNER_MODELS   # (2.7.0) review of a plan made by the LOCAL planner
 
-PINKY_LLM_MODEL: str = "pinky-coder"             # model name inside Pinky's Ollama
-PINKY_NUM_CTX: int = 8192                        # Pinky's context window. MUST equal the value in
-                                                 # Pinky's worker settings; used here only to warn
-                                                 # when a prompt is too big.
-
-# (2.10.0) THE MODEL CHECK BEFORE A RUN (CR 45): run_engine asks Ollama on Pinky (OLLAMA_PORT) whether the coder model
-# is loaded, loads it if not, and STOPS if Ollama reports 0% of it on the graphics card (the after-boot fault).
-CODER_MODEL: str = "qwen3.6:35b"                # MUST equal Pinky's pinky_settings MODEL_NAME
-CODER_NUM_CTX: int = 32768                       # MUST equal Pinky's pinky_settings NUM_CTX (else a second load)
+# The coder (from the coder profile). The conductor sends these settings with every request (Pinky worker R1.5.0).
+CODER_MODEL: str = CODER_PROFILE.model
+CODER_NUM_CTX: int = int(CODER_PROFILE.num_ctx)
 MODEL_CHECK_TIMEOUT: float = 10.0                # seconds for one question to Ollama
 MODEL_LOAD_TIMEOUT: float = 600.0                # seconds a load may take (cold after an update: 275 s measured)
+MODEL_UNLOAD_TIMEOUT: float = 60.0               # (2.11.0) seconds an unload may take (the model-switch step)
 
-# (2.7.0) THE LOCAL PLANNER: Qwen 3.6 in Ollama on Pinky, reached directly (local_planner_client.py)
+# The local planner (from the local_planner profile), reached directly in Ollama on Pinky (local_planner_client.py)
 PLANNER_DOOR: str = "gemini"                     # "gemini" or "local"; ingest.py --planner overrides it for one run
-LOCAL_PLANNER_MODEL: str = "qwen3.6:35b"         # model name inside Pinky's Ollama (the same model as the coder)
 OLLAMA_PORT: int = 11434                         # Ollama on Pinky (OLLAMA_HOST=0.0.0.0); addresses = PINKY_HOSTS
-LOCAL_PLANNER_NUM_CTX: int = 65536               # planning window (coding uses 32768 on Pinky: a switch reloads
-                                                 # the model, about 22 s)
-LOCAL_PLANNER_THINK: bool = True                 # thinking on for planning
-LOCAL_PLANNER_NUM_PREDICT: int = 16384           # most tokens one reply may contain, thinking included (ceiling)
-LOCAL_PLANNER_TIMEOUT: float = 900.0             # seconds one planning call may take (ceiling)
-LOCAL_PLANNER_TEMPERATURE: float = 0.6           # Qwen's advice for thinking mode (not 0: it can loop)
-LOCAL_PLANNER_TOP_P: float = 0.95
-LOCAL_PLANNER_TOP_K: int = 20
-LOCAL_PLANNER_CHARS_PER_TOKEN: float = 3.0       # cautious estimate for the "prompt too large" pre-check
+LOCAL_PLANNER_MODEL: str = LOCAL_PLANNER_PROFILE.model
+LOCAL_PLANNER_NUM_CTX: int = int(LOCAL_PLANNER_PROFILE.num_ctx)
+LOCAL_PLANNER_THINK: bool = bool(LOCAL_PLANNER_PROFILE.think)
+LOCAL_PLANNER_NUM_PREDICT: int = int(LOCAL_PLANNER_PROFILE.num_predict)
+LOCAL_PLANNER_TIMEOUT: float = float(LOCAL_PLANNER_PROFILE.timeout)
+LOCAL_PLANNER_TEMPERATURE: float = float(LOCAL_PLANNER_PROFILE.temperature)
+LOCAL_PLANNER_TOP_P = LOCAL_PLANNER_PROFILE.top_p
+LOCAL_PLANNER_TOP_K = LOCAL_PLANNER_PROFILE.top_k
+LOCAL_PLANNER_CHARS_PER_TOKEN: float = LOCAL_PLANNER_PROFILE.chars_per_token
 
 
 # ==============================================================================
@@ -318,8 +333,6 @@ if PINKY_TRIES_PER_ROUND < 1 or MAX_ROUNDS < 1:
     raise RuntimeError("PINKY_TRIES_PER_ROUND and MAX_ROUNDS must both be at least 1.")
 if PLANNER_DOOR not in ("gemini", "local"):
     raise RuntimeError("PLANNER_DOOR must be 'gemini' or 'local'.")
-if LOCAL_PLANNER_NUM_PREDICT >= LOCAL_PLANNER_NUM_CTX:
-    raise RuntimeError("LOCAL_PLANNER_NUM_PREDICT must be smaller than LOCAL_PLANNER_NUM_CTX.")
 if GEMINI_MIN_SECONDS_BETWEEN_CALLS < 4.0:
     raise RuntimeError("GEMINI_MIN_SECONDS_BETWEEN_CALLS below 4.0 would break the 15-per-minute limit.")
 
@@ -339,15 +352,13 @@ if __name__ == "__main__":
     print(f"  Private settings : {PRIVATE_SETTINGS_PATH}")
     print(f"  Pinky addresses  : {', '.join(PINKY_HOSTS)} port {PINKY_PORT} (first that answers wins)")
     print(f"  Timeouts         : probe {HEARTBEAT_PING_TIMEOUT}s, one Pinky attempt {LONG_READ_SOCKET_TIMEOUT}s")
-    print(f"  Gemini advice    : {GEMINI_CLOUD_MODEL}, {GEMINI_MIN_SECONDS_BETWEEN_CALLS}s between calls (send to send)")
-    print(f"  Gemini planning  : {' -> '.join(f'{m} (up to {GEMINI_PLANNER_TIMEOUTS.get(m, GEMINI_DEFAULT_TIMEOUT):.0f} s, {GEMINI_MODEL_SPACING.get(m, GEMINI_MIN_SECONDS_BETWEEN_CALLS)} s apart)' for m in GEMINI_PLANNER_MODELS)} (ingestion; first that works)")
-    print(f"  Pinky model      : {PINKY_LLM_MODEL}, context {PINKY_NUM_CTX} tokens")
+    print(f"  Model profiles   : {MODEL_PROFILES_PATH}  (python model_profiles.py shows and checks the list)")
+    for _role in _MP.ROLES:
+        _names = MODEL_PROFILES.roles.get(_role)
+        print(f"    {_role:<14}: {' -> '.join(_names) if _names else '(none)'}")
     print(f"  Planner door     : {PLANNER_DOOR} (ingest.py --planner local|gemini for one run)")
-    print(f"  Local planner    : {LOCAL_PLANNER_MODEL} on Pinky port {OLLAMA_PORT}, context {LOCAL_PLANNER_NUM_CTX}, "
-          f"thinking {'on' if LOCAL_PLANNER_THINK else 'off'}, reply up to {LOCAL_PLANNER_NUM_PREDICT} tokens, "
-          f"up to {LOCAL_PLANNER_TIMEOUT:.0f} s per call, temperature {LOCAL_PLANNER_TEMPERATURE} / top_p "
-          f"{LOCAL_PLANNER_TOP_P} / top_k {LOCAL_PLANNER_TOP_K}")
-    print(f"  Review of a local plan: {' -> '.join(GEMINI_REVIEW_MODELS)} (Gemini)")
+    print(f"  Ollama on Pinky  : port {OLLAMA_PORT}; model check {MODEL_CHECK_TIMEOUT:.0f} s, load up to "
+          f"{MODEL_LOAD_TIMEOUT:.0f} s, unload up to {MODEL_UNLOAD_TIMEOUT:.0f} s")
     print(f"  Retry rule       : {PINKY_TRIES_PER_ROUND} tries per round x {MAX_ROUNDS} rounds "
           f"= {MAX_ATTEMPTS_PER_STEP} attempts, {GEMINI_FIXES_ALLOWED} Gemini fixes")
     print(f"  Build            : {TARGET_FRAMEWORK}, command '{DOTNET_COMMAND}'")

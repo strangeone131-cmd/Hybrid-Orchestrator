@@ -1,6 +1,13 @@
 r"""database/layout.py - part of the database file (database_manager.py): the table layout (SCHEMA_VERSION, the tables, columns added to older files, forbidden file-name characters).
 
-VERSION 1.0.0  (2026-11-28: split out of database_manager.py 2.2.0 word for word; no behaviour change)
+VERSION 1.1.0  (model profile per attempt, CR 53; 1.0.0 2026-11-28: split out of database_manager.py 2.2.0 word for word)
+
+CHANGELOG
+---------
+1.1.0  2026-12-04  two new columns in 'attempts': model_profile (the profile's name) and model_settings_json (its
+                   settings), CR 53. An existing database file gets them automatically (REQUIRED_TABLE_COLUMNS, empty
+                   for older tries). SCHEMA_VERSION unchanged (columns are added, nothing is removed).
+1.0.0  2026-11-28  split out (see the VERSION line).
 """
 
 import json
@@ -171,6 +178,8 @@ DDL_STATEMENTS = [
         windows_ms INTEGER DEFAULT 0,
         model_name TEXT DEFAULT '',
         worker_version TEXT DEFAULT '',
+        model_profile TEXT DEFAULT '',
+        model_settings_json TEXT DEFAULT '{}',
         started_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         finished_at DATETIME,
         FOREIGN KEY (step_id) REFERENCES pipeline_queue(step_id) ON DELETE CASCADE
@@ -228,6 +237,10 @@ REQUIRED_TABLE_COLUMNS = {
         'description': "TEXT DEFAULT ''",
         'created_at': 'DATETIME',
         'timestamp': 'DATETIME'
+    },
+    'attempts': {                                   # (1.1.0, CR 53)
+        'model_profile': "TEXT DEFAULT ''",
+        'model_settings_json': "TEXT DEFAULT '{}'",
     },
     'tool_catalog': {
         'is_active': 'INTEGER DEFAULT 1',

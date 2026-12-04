@@ -1,9 +1,14 @@
 r"""engine/advice.py - part of the run engine (run_engine.py): advice between rounds (Gemini, or the manual relay) and the engine's advice steps.
 
-VERSION 1.0.1  (model texts harness -> orchestrator, CR 50; 1.0.0 2026-11-28: split out of run_engine.py 1.6.0 word for word; no behaviour change)
+VERSION 1.1.0  (model profiles, CR 53; 1.0.1 model texts harness -> orchestrator, CR 50; 1.0.0 2026-11-28: split out of run_engine.py 1.6.0 word for word; no behaviour change)
 
 CHANGELOG
 ---------
+1.1.0  2026-12-04  MODEL PROFILES (CR 53, backlog A2). GeminiAdvisor takes a PROFILE (default: the advisor role's profile
+                   in data\model_profiles.json): its model, temperature and reply size come from the profile (were
+                   gemini-3.5-flash-lite, 0.2 and 2048 written here; the default profile has the same values).
+                   The advice request names the coder from the coder profile's label (the engine passes the profile
+                   of the run); it said "Qwen 2.5 Coder 14B", out of date since 2026-11-28. Text the advisor reads.
 1.0.1  2026-12-03  CR 50 (rename harness -> orchestrator, texts the models read):
                    the advice retry tells Gemini "REFUSED BY THE ORCHESTRATOR" (was "... THE HARNESS"); the manual
                    advisor is shown as "manual relay (advice pasted by hand, milestone 4)" (was "claude-stand-in ...").
@@ -153,14 +158,18 @@ def advice_from_reply(data: Any, refuse: Tuple[str, ...] = ()) -> Tuple[str, Lis
     return text, problems
 
 class GeminiAdvisor:
-    """Milestone 7: asks Gemini (GEMINI_CLOUD_MODEL) for advice in words; checks it by code; one second try."""
+    """Milestone 7: asks Gemini for advice in words; checks it by code; one second try.
+    (1.1.0) The model, temperature and reply size come from a profile (default: the advisor role's profile)."""
 
-    def __init__(self, client=None, log_path: Optional[Path] = None):
+    def __init__(self, client=None, log_path: Optional[Path] = None, profile=None):
+        self.profile = profile or cfg.ADVISOR_PROFILE
         if client is None:
             from gemini_client import GeminiClient           # raises GeminiError (e.g. NO_KEY) at once
-            client = GeminiClient(model=cfg.GEMINI_CLOUD_MODEL,
+            client = GeminiClient(model=self.profile.model,
                                   log_path=log_path or (cfg.TOOLS_DIR / "gemini_advice_log.jsonl"))
         self.client = client
+        self.temperature = self.profile.temperature if self.profile.temperature is not None else 0.2
+        self.max_tokens = self.profile.max_tokens or 2048
         self.last_error = ""
         self.last_raw = ""
 
@@ -182,7 +191,7 @@ class GeminiAdvisor:
                     ADVICE_SYSTEM, prompt + "\nReturn the advice JSON now.",
                     purpose=f"advice step {step['step_id']} after round {finished_round}"
                             + (" (second try)" if attempt == 2 else ""),
-                    temperature=0.2, max_tokens=2048)
+                    temperature=self.temperature, max_tokens=self.max_tokens)
             except GeminiError as e:
                 self.last_error = f"Gemini could not be used: [{e.kind}] {e.message}"
                 return None
@@ -202,11 +211,12 @@ class GeminiAdvisor:
         return None
 
 def build_advice_request(step: Dict[str, Any], finished_round: int, round_attempts: List[Dict[str, Any]],
-                         last_code: str, last_error: str, earlier_advice: List[str]) -> str:
-    """The text the advisor gets. In milestone 7 the same content goes to Gemini."""
+                         last_code: str, last_error: str, earlier_advice: List[str], coder_label: str = "") -> str:
+    """The text the advisor gets. In milestone 7 the same content goes to Gemini.
+    (1.1.0) coder_label: the coder profile's label (default: the coder role's profile)."""
     lines = [
         "ROLE",
-        "You are a senior C# reviewer advising a small local code model (Qwen 2.5 Coder 14B).",
+        f"You are a senior C# reviewer advising a small local code model ({coder_label or cfg.CODER_PROFILE.label}).",
         f"It has failed {len(round_attempts)} tries in a row on the class below.",
         "",
         "YOUR ANSWER",
@@ -274,8 +284,10 @@ class AdviceSteps:
         # advice already given in THIS cycle (the advice the finished round was working with)
         current = self._advice_for_round(sid, finished_round)
         earlier = [current] if current else []
+        coder = getattr(self, "coder_profile", None)
         request = build_advice_request(step, finished_round, round_attempts,
-                                       last.get("code_returned") or "", feedback_for_next(last) if last else "", earlier)
+                                       last.get("code_returned") or "", feedback_for_next(last) if last else "", earlier,
+                                       coder_label=coder.label if coder is not None else "")
         advice = self.advisor.get_advice(step, finished_round, request, refuse=tuple(earlier))
         if advice is None:
             reason = getattr(self.advisor, "last_error", "") or "the advisor gave no advice."
@@ -291,7 +303,9 @@ class AdviceSteps:
                                       model_name=getattr(self.advisor, "name", "advisor"))
         self._set_advice_marker(sid, finished_round + 1, gid)
         self.db.log_execution_event(project_id, sid, "GEMINI_CLOUD", "LAPTOP", "ADVICE_RECEIVED",
-                                    payload_json={"after_round": finished_round, "guidance_id": gid},
+                                    payload_json={"after_round": finished_round, "guidance_id": gid,
+                                                  "advisor_profile": getattr(getattr(self.advisor, "profile", None),
+                                                                             "name", "")},
                                     description=f"Advice for round {finished_round + 1} "
                                                 f"({getattr(self.advisor, 'name', 'advisor')}).")
         return advice
