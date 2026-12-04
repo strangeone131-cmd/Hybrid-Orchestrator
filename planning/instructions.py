@@ -1,9 +1,14 @@
 r"""planning/instructions.py - part of ingest.py: the INSTRUCTION TEXTS sent to Gemini: the briefing, the outline, the work-order form, the review.
 
-VERSION 1.0.1  (model texts harness -> orchestrator, CR 50; 1.0.0 2026-11-28: split out of ingest.py 1.3.4 word for word; no behaviour change)
+VERSION 1.0.2  (the coder's facts in the briefing, CR 63; 1.0.1 model texts harness -> orchestrator, CR 50; 1.0.0 2026-11-28: split out of ingest.py 1.3.4 word for word; no behaviour change)
 
 CHANGELOG
 ---------
+1.0.2  2026-12-04  CR 63 (backlog A12; the user chose option (a), facts typed in): the texts sent to Gemini named
+                   the coder as "Qwen 2.5 Coder 14B, 8192-token window" (true until 2026-11-28). They now say
+                   "Qwen 3.6 35B-A3B, 32768-token window" (the briefing) and "(Qwen 3.6)" instead of "(14B)" (the
+                   work-order form). Only those facts change; every rule stays as it was. Gemini now plans for the
+                   real coder, so a fresh planning run of hello_window is the proof (not the reused base run).
 1.0.1  2026-12-03  CR 50 (rename harness -> orchestrator, texts the models read):
                    the texts sent to Gemini say "the orchestrator" instead of "the harness" (9 places);
                    HARNESS_BRIEFING is now ORCHESTRATOR_BRIEFING. Only that word changes; every rule stays as it was.
@@ -24,7 +29,7 @@ import work_order as WO
 
 
 ORCHESTRATOR_BRIEFING = """HOW YOUR PLAN IS USED (the orchestrator)
-- Each class is written by a small local model (Qwen 2.5 Coder 14B, 8192-token window). For each class it sees ONLY
+- Each class is written by a small local model (Qwen 3.6 35B-A3B, 32768-token window). For each class it sees ONLY
   its WORK ORDER (the form you fill in, laid out by the orchestrator) and the exact public signatures of the classes it
   uses - not the design document, not the outline, not the purpose, not the other work orders. It follows
   instructions literally and cannot ask questions, so every value, text, order and call must be stated in the form.
@@ -87,7 +92,7 @@ RULES
     resultShownMs)". The window never calculates times itself (no "index * 250" in the window).
 """ + "\n" + ORCHESTRATOR_BRIEFING
 
-WORK_ORDER_SYSTEM = """You fill in the WORK ORDER for ONE C# class. A small local code model (14B) will write the
+WORK_ORDER_SYSTEM = """You fill in the WORK ORDER for ONE C# class. A small local code model (Qwen 3.6) will write the
 class from it. That reader knows NOTHING else: not the design document, not the purpose, not the other classes'
 work orders. It acts only on literal instructions. You do not write code.
 

@@ -1,6 +1,6 @@
 r"""local_planner_client.py - ZenBook Conductor: the door to the LOCAL PLANNER (Qwen 3.6 in Ollama on Pinky).
 
-VERSION 1.2.0  (CR 55: answer forms, prompt alarm, practice mode for the tree; 1.1.0 model profiles, CR 53; 1.0.2 harness -> orchestrator, CR 48; 1.0.1 help text for the new folder layout, CR 22; 2026-11-29, CR 17; design agreed by the user 00:52: "Two seats on Pinky", design.md)
+VERSION 1.2.1  (text only, CR 63: what think null means; 1.2.0 CR 55: answer forms, prompt alarm, practice mode for the tree; 1.1.0 model profiles, CR 53; 1.0.2 harness -> orchestrator, CR 48; 1.0.1 help text for the new folder layout, CR 22; 2026-11-29, CR 17; design agreed by the user 00:52: "Two seats on Pinky", design.md)
 
 What it is
   The second door next to gemini_client.py. ingest.py asks it for the OUTLINE and the WORK ORDERS when it runs with
@@ -52,6 +52,10 @@ Command line (from C:\AI\Orchestrator\code):
 
 CHANGELOG
 ---------
+1.2.1  2026-12-04  text only (CR 63, backlog A13): think null was described as "the model cannot think" and shown
+                   on screen as "thinking off". It means the field is NOT SENT, and a model that can think (Qwen 3.6,
+                   Gemma 4) then thinks (Ollama's default). The comment and the screen line now say so: "thinking
+                   not sent (model's default)". Nothing sent to Pinky changes.
 1.2.0  2026-12-04  THE TREE REDESIGN, PHASE 2 GROUNDWORK (CR 55, after CR 53; roadmap.md section 39). With none of the new parts
                    used, the door works exactly as before:
                    * generate()/generate_json() take an optional FORM (engine/schemas): it is sent to Ollama as
@@ -98,7 +102,7 @@ if str(HERE) not in sys.path:
 import conductor_config as cfg
 from engine import practice_link, prompt_size
 
-CLIENT_VERSION = "1.2.0"
+CLIENT_VERSION = "1.2.1"
 DOOR_NAME = "local"
 
 
@@ -172,7 +176,7 @@ class LocalPlannerClient:
         self.worker_port = int(worker_port or cfg.PINKY_PORT)
         self.num_ctx = int(self.profile.num_ctx)
         self.num_predict = int(self.profile.num_predict)
-        self.think = self.profile.think                # True / False / None (None = the model cannot think: not sent)
+        self.think = self.profile.think                # True / False / None (None = not sent: the model's own default)
         self.timeout = float(self.profile.timeout)
         self.chars_per_token = float(self.profile.chars_per_token)
         self.options = {k: v for k, v in self.profile.ollama_options().items() if k not in ("num_ctx", "num_predict")}
@@ -273,9 +277,10 @@ class LocalPlannerClient:
         url = f"http://{host}:{self.ollama_port}/api/chat"
         self.calls_sent += 1
         sent_at = datetime.datetime.now().isoformat(timespec="seconds")
+        think_label = {True: "on", False: "off", None: "not sent (model's default)"}[self.think]   # (1.2.1)
         self.say(f"  [Local planner]{' [PRACTICE]' if self.practice else ''} {self.model} on {host}: "
                  f"{purpose or 'request'} (profile {self.profile.name}, "
-                 f"thinking {'on' if self.think else 'off'}, up to {self.timeout:.0f} s) ...")
+                 f"thinking {think_label}, up to {self.timeout:.0f} s) ...")
         started = time.monotonic()
         answer: Dict[str, Any] = {}
         error: Optional[PlannerError] = None

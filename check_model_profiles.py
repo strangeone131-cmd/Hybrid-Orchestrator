@@ -1,6 +1,6 @@
 r"""check_model_profiles.py - self-check of the MODEL PROFILES and the MODEL-SWITCH STEP (CR 53).
 
-VERSION 1.0.2  (new in CR 53: backlog A2 + A3; 1.0.1 independent review: 3 more checks; 1.0.2 CR 55: expects conductor_config 2.12.0; an expected [STOP] is no longer printed)
+VERSION 1.0.3  (text only, CR 63: two check names; 1.0.2 see below; new in CR 53: backlog A2 + A3; 1.0.1 independent review: 3 more checks; 1.0.2 CR 55: expects conductor_config 2.12.0; an expected [STOP] is no longer printed)
 
 Runs on any computer in a temporary workspace. No Pinky, no Gemini, no API key: Ollama and Pinky's worker are small
 stand-ins on 127.0.0.1, and a made-up profile list is used (so the checks do not depend on the models you choose).
@@ -27,6 +27,8 @@ What is checked
 
 CHANGELOG
 ---------
+1.0.3  2026-12-04  text only (CR 63, backlog A13): two check names said "a model that cannot think" for think null; they
+                   now say "think null (not sent)". What is checked does not change (still 83).
 1.0.2  2026-12-04  CR 55 (tree groundwork, after CR 53): expects conductor_config 2.12.0. The user's rule (2026-12-04):
                    an EXPECTED refusal is not an error and must not show red or yellow; only real failures do. Part
                    8's run_engine refusal printed its [STOP] line on screen (red); it is now caught and checked (the
@@ -420,7 +422,7 @@ def main() -> int:
         PS.APPROVED_MODELS_FILE.write_text(json.dumps({"approved_models": ["coder-b:14b"]}), encoding="utf-8")
         req = PE.validate_request(dict(base, **cat.profile("code-b").pinky_fields()))
         PE._generate(req, PE._base_response("t2"))
-        check("a model that cannot think (think null): the field is not sent", sent[-1]["think"] is None)
+        check("think null (not sent): the field is not sent", sent[-1]["think"] is None)
         req = PE.validate_request(dict(base))
         resp = PE._base_response("t3")
         PE._generate(req, resp)
@@ -555,7 +557,7 @@ def main() -> int:
     c2 = LP.LocalPlannerClient(hosts=["127.0.0.1"], transport=transport, say=lambda s: None,
                                profile=cat.profile("code-b"), model="coder-a:7b")
     c2.generate_json("s", "p")
-    check("another profile; a model that cannot think: no 'think' field sent", "think" not in bodies[0]
+    check("another profile; think null (not sent): no 'think' field sent", "think" not in bodies[0]
           and bodies[0]["options"]["num_ctx"] == 8192 and c2.model == "coder-a:7b", bodies[0])
     try:
         LP.LocalPlannerClient(profile=cat.profile("cloud-1"))

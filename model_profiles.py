@@ -1,6 +1,6 @@
 r"""model_profiles.py - ZenBook Conductor: the MODEL PROFILE CATALOGUE (which LLM does which job, with which settings).
 
-VERSION 1.0.0  (new in CR 53: backlog A2 "model profiles")
+VERSION 1.0.1  (text only, CR 63: what think null means; 1.0.0 new in CR 53: backlog A2 "model profiles")
 
 Why this file exists
   No program file names a model any more. The models are a SELECTION, written in ONE list in the data folder:
@@ -36,7 +36,7 @@ The file's form (JSON; "notes" fields are free text for you and are not used by 
     },
     "roles": {"coder": "qwen36-code-32k", "planner": ["gemini-3.6-flash", "gemini-3.5-flash-lite"], ...}
   }
-  ollama profile: num_ctx, num_predict, think (true / false / null = the model cannot think), temperature, timeout
+  ollama profile: num_ctx, num_predict, think (true / false / null = not sent: the model's own default), temperature, timeout
                   are required; temperature_step and temperature_max (a retry gets a slightly higher temperature;
                   the coder uses them), top_p, top_k and chars_per_token are optional.
   gemini profile: timeout and spacing (seconds between two sends; at least 4.0) are required; temperature and
@@ -57,6 +57,10 @@ Usage (from C:\AI\Orchestrator\code):
 
 CHANGELOG
 ---------
+1.0.1  2026-12-04  text only (CR 63, backlog A13): think null was described as "the model cannot think" (help text and
+                   the error message) and shown as "thinking n/a". It means the field is NOT SENT, and a model that
+                   can think (Qwen 3.6, Gemma 4) then thinks (Ollama's default). The texts now say so; what is
+                   accepted and what is sent do not change.
 1.0.0  2026-12-04  new (CR 53).
 """
 
@@ -67,7 +71,7 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Union
 
-PROFILES_VERSION = "1.0.0"
+PROFILES_VERSION = "1.0.1"
 FILE_FORMAT = "orchestrator model profiles 1"
 FILE_NAME = "model_profiles.json"
 PROVIDERS = ("ollama", "gemini")
@@ -173,7 +177,7 @@ class Profile:
 
     def one_line(self) -> str:
         if self.is_local:
-            think = {True: "on", False: "off", None: "n/a"}[self.think]
+            think = {True: "on", False: "off", None: "not sent (model's default)"}[self.think]
             temp = f"{self.temperature}"
             if self.temperature_step:
                 temp += f" (+{self.temperature_step} per retry, up to {self.temperature_max})"
@@ -280,7 +284,7 @@ def _check_profile(name: str, raw: Any) -> None:
             raise ProfileError(f"{where}: 'num_predict' ({raw['num_predict']}) must be smaller than 'num_ctx' "
                                f"({raw['num_ctx']}).")
         if "think" not in raw or raw["think"] not in (True, False, None):
-            raise ProfileError(f"{where}: 'think' must be true, false or null (null = the model cannot think).")
+            raise ProfileError(f"{where}: 'think' must be true, false or null (null = not sent: the model's own default).")
         _num(raw, "temperature", where, 0, 2)
         _num(raw, "temperature_step", where, 0, 1, required=False)
         _num(raw, "temperature_max", where, 0, 2, required=False)

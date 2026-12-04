@@ -1,6 +1,6 @@
 r"""check_tree_two_level.py - self-check of the tree storage (phase 3) and the two-level planning line (phase 4).
 
-VERSION 1.2.2  (2026-12-04, CR 61; 1.2.1 CR 59; 1.2.0 CR 58; 1.1.0 CR 55 after CR 53; roadmap.md section 39)
+VERSION 1.2.3  (2026-12-04, text only, CR 63; 1.2.2 CR 61; 1.2.1 CR 59; 1.2.0 CR 58; 1.1.0 CR 55 after CR 53; roadmap.md section 39)
 
 Runs on any computer with NO Pinky, NO Gemini and NO API key, in a temporary workspace (your real database,
 projects and data\practice are NOT touched). The models are practice-mode stand-ins answering from scripts held in
@@ -33,6 +33,8 @@ Usage (from C:\AI\Orchestrator\code):
 
 CHANGELOG
 ---------
+1.2.3  2026-12-04  text only (CR 63, backlog A13): one check name said "the profile says the model cannot think" for
+                   think null; it now says "the profile's think is null: not sent". What is checked does not change (still 57).
 1.2.2  2026-12-04  CR 61: the Inspection station finds escaped quote marks in a specified child (2 new checks).
 1.2.1  2026-12-04  CR 59: the verdict is taken from the checker's lines, so the slip check now uses a PASS that skips
                    the part's own acceptance lines; (review) two new checks of the verdict of the lines in the planner
@@ -447,7 +449,7 @@ def main() -> int:
               len(mk) == 7 and all(b["model"] == Q and b["options"]["num_ctx"] == MAKER.num_ctx and b.get("think") is True
                                    and b["options"]["temperature"] == MAKER.temperature for b in mk), mk[:1])
         check("every checker request carries the checker profile's settings: its model, window 4096, temperature "
-              "0.1 and no 'think' (the profile says the model cannot think)",
+              "0.1 and no 'think' (the profile's think is null: not sent)",
               len(ck) == 4 and all(b["model"] == G and b["options"]["num_ctx"] == 4096 and "think" not in b
                                    and b["options"]["temperature"] == 0.1 for b in ck), ck[:1])
         text = lambda b: " ".join(str(m.get("content") or "") for m in b.get("messages") or [])
