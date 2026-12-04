@@ -75,6 +75,9 @@ python check_milestone9.py
 python check_work_order.py
 python check_local_planner.py
 python check_model_profiles.py
+python check_tree_groundwork.py
+python check_tree_two_level.py
+python check_checker_trial.py
 python check_change_log.py
 python work_order.py
 ```

@@ -1,6 +1,6 @@
 r"""tree/stations.py - the model STATIONS of the tree: Split, Specify and Check (one small job per call).
 
-VERSION 1.1.0  (2026-12-04, CR 55; roadmap.md sections 39.4, 39.6 and 39.8)
+VERSION 1.2.0  (2026-12-04, CR 56; 1.1.0 CR 55; roadmap.md sections 39.4, 39.6 and 39.8)
 
 Each station builds a SMALL prompt that holds only what its job needs - its own node, the parent's contract and the
 short registry summary, never the whole project - asks for one fixed JSON form (structured output), and returns the
@@ -17,6 +17,13 @@ A model error (Pinky away, cut-off answer, not JSON) comes back as local_planner
 
 CHANGELOG
 ---------
+1.2.0  2026-12-04  CR 56 (backlog B3; found by the independent review): the CHECKER's instructions say what the design
+                   document is for. It is given only to the parts directly under the top node, whose parent is just a
+                   label, so there the design document IS the parent's content. The checker is now told so: every
+                   number, text, time and rule in the part must match it (the same value in other units matches), and
+                   the part may add no feature or behaviour it does not ask for; names of classes and methods are fine
+                   (the user chose this wording after the second review). Deeper parts are unchanged (they are checked against their parent only; the user's rule,
+                   2026-12-04: values flow down from parent to child). Nothing else changed.
 1.1.0  2026-12-04  CR 55: Specify and Check of a part directly under the top node get the design document (the
                    earlier review's note, before phase 5).
 1.0.0  2026-12-04  new (first draft, staged but never applied): phase 4 of the tree redesign.
@@ -51,8 +58,11 @@ SPECIFY_SYSTEM = (
 CHECK_SYSTEM = (
     "You are the CHECKER of a software assembly line. You did not make this part. Check it against its "
     "parent's contract and its own acceptance items. For each item say ok true or false. Verdict PASS only if "
-    "every item is ok and the part keeps the parent's contract. On FAIL give the reason code, the problem in one "
-    "sentence and, if you can, a short hint. Answer only in the JSON form you are given.")
+    "every item is ok and the part keeps the parent's contract. When the design document is given, it is the "
+    "parent's content: every number, text, time and rule in the part must match it (the same value in other units, "
+    "such as 1000 ms for 1 s, matches), and the part must not add any feature or behaviour it does not ask for; "
+    "names of classes and methods are fine. On FAIL give the reason code, the problem in one sentence and, if you "
+    "can, a short hint. Answer only in the JSON form you are given.")
 
 
 def _contract(node: Dict[str, Any]) -> str:
