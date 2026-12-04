@@ -1,6 +1,6 @@
 r"""check_checker_trial.py - self-check of checker_trial.py (the known-fault test of the tree's checker, backlog B3).
 
-VERSION 1.0.0  (2026-12-04, CR 56)
+VERSION 1.1.0  (2026-12-04, CR 58; 1.0.0 CR 56)
 
 Runs on any computer with NO Pinky, NO Gemini and NO API key, in a temporary workspace (your real data folder is
 NOT touched; your test set is only READ, if it is there). The checker is a practice-mode stand-in answering from
@@ -25,6 +25,10 @@ Usage (from C:\AI\Orchestrator\code):
 
 CHANGELOG
 ---------
+1.1.0  2026-12-04  CR 58: the answers use the checker's answer form version 2 (five check sections); a PASS with a line
+                   not ok in ANY section, or with an addition, is not usable; a FAIL's additions count for the
+                   right-reason guess. Independent review before CR 58: 'none' in added, a PASS that skips the
+                   part's own lines, a FAIL backed by no line, the siblings in the prompt, a part bigger than the form (41 checks).
 1.0.0  2026-12-04  new (CR 56).
 """
 
@@ -117,10 +121,16 @@ SET = {
 }
 
 
-def v(ok, problem="", items=None):
-    return {"verdict": "PASS" if ok else "FAIL", "reason_code": "NONE" if ok else "CHECK_FAILED",
-            "items": items if items is not None else [{"item": "acceptance matches the design", "ok": ok}],
-            "problem": problem, "hint": ""}
+def v(ok, problem="", items=None, added=None, section="acceptance"):
+    """(1.1.0) an answer in the form version 2: items go into one section (acceptance unless named)."""
+    answer = {"acceptance": [{"item": "acceptance matches the design", "ok": True}],
+              "constraints": [{"item": "no window code", "ok": True}],
+              "parent_rules": [{"item": "keeps the design's rules", "ok": ok}], "texts": [], "added": added or [],
+              "verdict": "PASS" if ok else "FAIL", "reason_code": "NONE" if ok else "CHECK_FAILED",
+              "problem": problem, "hint": ""}
+    if items is not None:
+        answer[section] = items
+    return answer
 
 
 # seeds outer, parts inner: G1 G2 F1 F2 | G1 G2 F1 F2 | G1 G2 F1 F2
@@ -226,7 +236,7 @@ def main() -> int:
               outcomes == want, str(outcomes))
         notes = {(a["piece"], a["seed"]): a["note"] for a in result["answers"]}
         check("the notes say why an answer is not usable",
-              "PASS, but these items are not ok: closes" in notes[("G2", 2)]
+              "verdict PASS, but these lines are not ok: acceptance: closes" in notes[("G2", 2)]
               and "no answer (BAD_JSON)" in notes[("G1", 3)] and "outside the form" in notes[("F2", 3)], str(notes))
         hits = [(a["piece"], a["seed"]) for a in result["answers"] if a["reason_hit"]]
         check("the right-reason guess: keyword found twice for F1, not for the vague answer, F2 once",
@@ -250,6 +260,35 @@ def main() -> int:
               "DOES NOT MEET the bar" in card and "[FAIL]" not in card and "FAILED" not in card
               and "ERROR" not in card and "WARNING" not in card, card[-600:])
 
+        slip_c = CT.judge(SET["pieces"][0], v(True, items=[{"item": "no window code", "ok": False}],
+                                             section="constraints"))
+        slip_a = CT.judge(SET["pieces"][0], v(True, added=["saves a file"]))
+        check("(1.1.0) a PASS with a CONSTRAINT not ok, or with an ADDITION, is not usable (a checker slip)",
+              slip_c[0] == "not usable" and "constraints: no window code" in slip_c[1]
+              and slip_a[0] == "not usable" and "additions: saves a file" in slip_a[1], (slip_c, slip_a))
+        empty = CT.judge(SET["pieces"][0], dict(v(True), parent_rules=[]))
+        check("(1.1.0) an answer with no parent_rules line is outside the form (the 'what is missing' step is required)",
+              empty[0] == "not usable" and "parent_rules" in empty[1], empty)
+        none_added = CT.judge(SET["pieces"][0], v(True, added=["None", "nothing added."]))
+        check("(review) 'None' or 'nothing added' in added is not an addition: the PASS stands",
+              none_added == ("correct", ""), none_added)
+        skipped = CT.judge(SET["pieces"][0], dict(v(True), constraints=[]))
+        check("(review) a PASS that skips the part's own constraint is not usable",
+              skipped[0] == "not usable" and "skipped some of the part's own lines: constraints (0 lines for 1" in skipped[1],
+              skipped)
+        big = dict(SET["pieces"][0], node=dict(SET["pieces"][0]["node"], constraints=[f"rule {i}" for i in range(12)]))
+        capped = CT.judge(big, dict(v(True), constraints=[{"item": f"rule {i}", "ok": True} for i in range(10)]))
+        check("(review) a part with more constraints than the form allows (12 > 10) can still PASS with 10 lines",
+              capped == ("correct", ""), capped)
+        bare = CT.judge(SET["pieces"][2], dict(v(False, "something"), parent_rules=[{"item": "x", "ok": True}]))
+        check("(review) a FAIL with no failed line and no addition counts, with the note 'FAIL not backed by any line'",
+              bare == ("caught", "FAIL not backed by any line"), bare)
+        sib = [n["id"] for n in CT.siblings(good, good["pieces"][2])]
+        check("(review) the siblings of F1 (N1.1) are the GOOD parts of its design with another id: N1.2",
+              sib == ["N1.2"], sib)
+        hit = CT.reason_hit(SET["pieces"][3], v(False, "something", added=["closes after 3 s twice"]))
+        check("(1.1.0) the right-reason guess reads the additions too", hit is True)
+
         print("3. What is sent")
         bodies = list(SENT)
         seeds = [b["options"].get("seed") for b in bodies]
@@ -260,6 +299,10 @@ def main() -> int:
               and b0["format"] == schemas.for_ollama(schemas.load("check_answer")))
         check("the design document goes with a part under the top node", "Tiny Program" in b0["messages"][1]["content"]
               and "THE PART TO CHECK" in b0["messages"][1]["content"])
+        check("(review) the siblings are listed; the top node's placeholder acceptance is not shown as a parent rule",
+              "ITS SIBLING PARTS" in b0["messages"][1]["content"] and "N1.2 TinyWindow" in b0["messages"][1]["content"]
+              and "does everything the design document describes" not in b0["messages"][1]["content"],
+              b0["messages"][1]["content"][:600])
         check("the profile's settings: window 4096, reply 1024, temperature 0.1, no thinking field",
               b0["options"].get("num_ctx") == 4096 and b0["options"].get("num_predict") == 1024
               and b0["options"].get("temperature") == 0.1 and "think" not in b0, str(b0["options"]))

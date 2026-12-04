@@ -1,6 +1,6 @@
 r"""engine/schemas - the FIXED JSON ANSWER FORMS of the tree redesign (structure only; never data).
 
-VERSION 1.0.0  (2026-12-04, CR 55; roadmap.md sections 39.3, 39.4, 39.6 and 39.8)
+VERSION 1.0.1  (2026-12-04, CR 58; 1.0.0 CR 55; roadmap.md sections 39.3, 39.4, 39.6 and 39.8)
 
 What it is
   Each .json file in this folder is one FORM: the exact shape an answer must have. The same form does two jobs:
@@ -13,7 +13,8 @@ What it is
   node.json            one node of the tree, branch or leaf (39.3) - the stored shape
   split_answer.json    the SPLIT station's answer: all children of one branch (39.4)
   specify_answer.json  the SPECIFY station's answer: one child filled in (39.4)
-  check_answer.json    the CHECKER's answer for one piece: PASS / FAIL, reason code, problem, hint (39.6)
+  check_answer.json    the CHECKER's answer for one piece (39.6); (CR 58) version 2: five required check sections
+                       (acceptance, constraints, parent_rules, texts, added) BEFORE the verdict, reason code, problem, hint
 
   load(name)            -> the form as a dict
   validate(answer, form) -> a list of plain problems ([] = the answer fits the form)
@@ -22,6 +23,7 @@ What it is
 
 CHANGELOG
 ---------
+1.0.1  2026-12-04  CR 58: text only - the description of check_answer.json (now version 2). No change in what the code does.
 1.0.0  2026-12-04  new (CR 55): phase 2 groundwork of the tree redesign. Not used by the running orchestrator yet.
 """
 

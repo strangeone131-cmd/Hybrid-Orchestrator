@@ -1,6 +1,6 @@
 r"""tree/planner.py - the PLANNING LINE for a two-level tree: Split, approval, Specify, Inspection, Check (phase 4).
 
-VERSION 1.1.0  (2026-12-04, CR 55 after CR 53; roadmap.md section 39)
+VERSION 1.2.0  (2026-12-04, CR 58; 1.1.0 CR 55 after CR 53; roadmap.md section 39)
 
 The order of work (39.4 and 39.6):
   1. the TOP NODE is made by code from the design document (level 0)
@@ -22,6 +22,10 @@ change orders (phase 6).
 
 CHANGELOG
 ---------
+1.2.0  2026-12-04  CR 58: the checker's answer (form version 2, five check sections) is judged by tree/stations.
+                   read_check(), the one place for that rule (the same code checker_trial.py uses): a PASS with any
+                   line not ok, or with something added, is a counted MODEL_SLIP, as before for the single list;
+                   so is a PASS that skips some of the part's own lines. The checker also sees the sibling parts.
 1.1.0  2026-12-04  CR 55 (re-based on CR 53's model profiles): a model change runs the client's switch_step (the
                    model-switch step); MODEL_SWITCH is a machine stop. Specify and Check of the parts under the top
                    node get the design document (earlier review note, before phase 5).
@@ -211,7 +215,8 @@ class TreePlanner:
     def check_one(self, node_id: str) -> None:
         node, top = self.store.node(node_id), self.store.node(TOP)
         try:
-            verdict = stations.check(self.checker, node, top, design_text=self.design_text)
+            verdict = stations.check(self.checker, node, top, design_text=self.design_text,
+                                     siblings=self.store.children(TOP))
         except stations.StationRefused as e:
             self._escalate(node_id, e.kind, e.message)
             return
@@ -220,18 +225,14 @@ class TreePlanner:
                 raise
             self._failed_try(node_id, "check", self.checker.model, "MODEL_SLIP", f"checker: {e.kind}: {e.message}")
             return                      # stays SPECIFIED: checked again in the next batch
-        from engine import schemas
-        bad = schemas.validate(verdict, schemas.load("check_answer"))
-        if bad:
-            self._failed_try(node_id, "check", self.checker.model, "BAD_FORM", "checker: " + "; ".join(bad))
+        judged = stations.read_check(verdict, node)              # (1.2.0) one rule, in tree/stations.py
+        if judged["verdict"] is None:
+            self._failed_try(node_id, "check", self.checker.model, "BAD_FORM", "checker: " + judged["why"])
             return
-        not_ok = [i["item"] for i in verdict["items"] if not i["ok"]]
-        if verdict["verdict"] == "PASS" and (not_ok or not verdict["items"]):
-            # (review fix before CR 55) a PASS must agree with its own items: a PASS with an item that is not ok, or
-            # with no items at all, is a checker slip - counted, and the part is checked again in the next batch.
-            why = (f"verdict PASS, but these items are not ok: {'; '.join(not_ok)}" if not_ok
-                   else "verdict PASS without checking a single item")
-            self._failed_try(node_id, "check", self.checker.model, "MODEL_SLIP", "checker: " + why)
+        if not judged["usable"]:
+            # a PASS must agree with its own lines: a PASS with a line not ok, or with something added, is a checker
+            # slip - counted, and the part is checked again in the next batch.
+            self._failed_try(node_id, "check", self.checker.model, "MODEL_SLIP", "checker: " + judged["why"])
             return
         if verdict["verdict"] == "PASS":
             self.store.set_status(node_id, "PASSED")

@@ -1,6 +1,6 @@
 r"""check_tree_groundwork.py - self-check of the tree redesign's groundwork (CR 55; roadmap.md section 39, phase 2).
 
-VERSION 1.0.2  (2026-12-04, CR 55 after CR 53)
+VERSION 1.0.3  (2026-12-04, CR 58; 1.0.2, CR 55 after CR 53)
 
 Checks, on any computer, with NO Pinky, NO Gemini and NO API key:
   1. the JSON answer forms (engine\schemas): they load, good answers pass, broken answers are caught
@@ -22,6 +22,8 @@ Usage (from C:\AI\Orchestrator\code):
 
 CHANGELOG
 ---------
+1.0.3  2026-12-04  CR 58: its stored check answer uses the checker's answer form version 2 (five check sections). Nothing
+                   else changed (36 checks).
 1.0.2  2026-12-04  independent review before CR 55 (36 checks): the planner door shows the prompt alarm only for the
                    tree's calls (with a form) and always logs it; your practice scripts must name your list's maker
                    and checker models (the staged scripts still named Gemma's old tag and would have stopped).
@@ -68,7 +70,8 @@ GOOD_SPLIT = {"children": [
      "needs": ["AlphabetLogic.Next(char)"], "owned_classes": ["AlphabetWindow"]}],
     "covers_all": "the logic and the window together are the whole program"}
 GOOD_CHECK = {"verdict": "FAIL", "reason_code": "CONTRACT_MISMATCH",
-              "items": [{"item": "provides Next(char)", "ok": False}],
+              "acceptance": [{"item": "the window calls Next with a char", "ok": True}], "constraints": [],
+              "parent_rules": [{"item": "provides Next(char)", "ok": False}], "texts": [], "added": [],
               "problem": "Next takes a string, the parent's contract says char", "hint": "use char"}
 
 

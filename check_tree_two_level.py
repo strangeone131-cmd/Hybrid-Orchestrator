@@ -1,6 +1,6 @@
 r"""check_tree_two_level.py - self-check of the tree storage (phase 3) and the two-level planning line (phase 4).
 
-VERSION 1.1.0  (2026-12-04, CR 55 after CR 53; roadmap.md section 39)
+VERSION 1.2.0  (2026-12-04, CR 58; 1.1.0 CR 55 after CR 53; roadmap.md section 39)
 
 Runs on any computer with NO Pinky, NO Gemini and NO API key, in a temporary workspace (your real database,
 projects and data\practice are NOT touched). The models are practice-mode stand-ins answering from scripts held in
@@ -33,6 +33,8 @@ Usage (from C:\AI\Orchestrator\code):
 
 CHANGELOG
 ---------
+1.2.0  2026-12-04  CR 58: the checker's answers in the golden script use the answer form version 2 (five check
+                   sections); the slip check uses a PASS with an acceptance line not ok (still 53 checks).
 1.1.0  2026-12-04  CR 55 (re-based on CR 53's model profiles): its own made-up profile list; the planner's clients
                    are made from profiles; part 8 (profiles, switch step, design document, tree_plan choices).
                    --write-example writes the golden script with the models of YOUR list's local_planner and checker
@@ -118,9 +120,16 @@ def spec(part, acceptance, owned=None, kind="leaf"):
             "acceptance": acceptance, "owned_classes": owned or part["owned_classes"]}
 
 
+def lines(what, last_ok, n=12):
+    """(1.2.0) n answer lines, every one ok except perhaps the last: at least as many as a part's own acceptance items
+    or constraints, so a PASS never counts as skipping the part's own lines."""
+    return [{"item": f"{what} {i}", "ok": True} for i in range(1, n)] + [{"item": f"{what} {n}", "ok": last_ok}]
+
+
 def verdict(ok, code="NONE", problem="", hint=""):
     return {"verdict": "PASS" if ok else "FAIL", "reason_code": code,
-            "items": [{"item": "keeps the parent's contract", "ok": True}, {"item": "acceptance complete", "ok": ok}],
+            "acceptance": lines("acceptance", ok), "constraints": lines("constraint", True, 3),
+            "parent_rules": [{"item": "keeps the parent's contract", "ok": True}], "texts": [], "added": [],
             "problem": problem, "hint": hint}
 
 
@@ -340,7 +349,7 @@ def main() -> int:
 
         # (review fix) a checker PASS that disagrees with its own items is a counted slip, then checked again
         bad_pass = {"model": G, "match": "check N1.1",
-                    "reply": dict(verdict(True), items=[{"item": "acceptance complete", "ok": False}])}
+                    "reply": dict(verdict(True), acceptance=lines("acceptance", False))}
         script("slip", GOLDEN[1:2] + [GOLDEN[3], GOLDEN[4], GOLDEN[5], bad_pass,
                                       {"model": G, "match": "check N1.2", "reply": verdict(True)}, GOLDEN[8], GOLDEN[6]])
         tp, store, said = planner("aa_slip")

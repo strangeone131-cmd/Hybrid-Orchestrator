@@ -1,6 +1,6 @@
 r"""checker_trial.py - the KNOWN-FAULT TEST of the tree's checker (backlog B3; roadmap.md sections 38 item 4, 39.6).
 
-VERSION 1.0.0  (2026-12-04, CR 56)
+VERSION 1.1.0  (2026-12-04, CR 58; 1.0.0 CR 56)
 
 What it does
   Measures a checker BEFORE it is trusted. It sends a frozen set of planned parts (a "checker test set", DATA in
@@ -38,6 +38,13 @@ program fault. A machine problem (Pinky away, a failed model switch) STOPS the t
 
 CHANGELOG
 ---------
+1.1.0  2026-12-04  CR 58: the checker's answer form version 2 (five check sections). An answer is judged by
+                   tree/stations.read_check() - the same rule the tree's planner uses, so the trial cannot drift from
+                   it. The right-reason guess also reads the failed lines of every section and the additions.
+                   Independent review before CR 58: each part is checked with its siblings (the good parts of the same
+                   design), as in a real tree; a PASS that skips some of the part's own lines is not usable; a FAIL
+                   with no failed line and no addition is noted "FAIL not backed by any line"; the scorecard shows the
+                   largest reply against the reply cap.
 1.0.0  2026-12-04  new (CR 56): backlog B3, the first step of tree phase 5.
 """
 
@@ -59,7 +66,7 @@ from local_planner_client import LocalPlannerClient, PlannerError   # noqa: E402
 from tree import stations                              # noqa: E402
 from tree.planner import MACHINE_KINDS, design_title   # noqa: E402
 
-TRIAL_VERSION = "1.0.0"
+TRIAL_VERSION = "1.1.0"
 SET_FORMAT = "orchestrator checker test 1"
 RESULT_FORMAT = "orchestrator checker trial result 1"
 TESTS_DIR = cfg.WORKSPACE_ROOT / "checker_tests"
@@ -175,15 +182,21 @@ def describe_set(test_set: Dict[str, Any], say=print) -> None:
 
 
 # ====================================================================================== one answer
+def siblings(test_set: Dict[str, Any], piece: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """(1.1.0) The part's siblings as the checker sees them in a real tree: the GOOD parts (expected PASS) of the same
+    design with another node id."""
+    return [full_node(p["node"]) for p in test_set["pieces"]
+            if p["design"] == piece["design"] and p["expect"] == "PASS" and p["node"]["id"] != piece["node"]["id"]]
+
+
 def judge(piece: Dict[str, Any], verdict: Any) -> Tuple[str, str]:
-    """(outcome, note) for one checker answer. Uses the tree's own rules for a usable verdict."""
-    bad = schemas.validate(verdict, schemas.load("check_answer"))
-    if bad:
-        return "not usable", "answer outside the form: " + "; ".join(bad)
-    not_ok = [i["item"] for i in verdict["items"] if not i["ok"]]
-    if verdict["verdict"] == "PASS" and (not_ok or not verdict["items"]):
-        return "not usable", ("PASS, but these items are not ok: " + "; ".join(not_ok)) if not_ok \
-            else "PASS without checking a single item"
+    """(outcome, note) for one checker answer. (1.1.0) Judged by the tree's own rule, tree/stations.read_check()."""
+    judged = stations.read_check(verdict, full_node(piece["node"]))
+    if not judged["usable"]:
+        return "not usable", judged["why"]
+    if judged["verdict"] == "FAIL" and not judged["not_ok"] and not judged["added"]:
+        note = "FAIL not backed by any line"                # (review before CR 58) accepted, but worth a look
+        return (("caught", note) if piece["expect"] == "FAIL" else ("false alarm", note))
     if piece["expect"] == "FAIL":
         return ("caught", "") if verdict["verdict"] == "FAIL" else ("missed", "")
     return ("correct", "") if verdict["verdict"] == "PASS" else ("false alarm", "")
@@ -191,11 +204,11 @@ def judge(piece: Dict[str, Any], verdict: Any) -> Tuple[str, str]:
 
 def reason_hit(piece: Dict[str, Any], verdict: Any) -> bool:
     """First guess whether the problem names the planted fault: one of the piece's keywords appears in the problem,
-    the hint or a failed item. Only a guess - the answers are read by Claude and the user."""
+    the hint, a failed line or an addition. Only a guess - the answers are read by Claude and the user."""
     if not isinstance(verdict, dict):
         return False
-    words = [str(verdict.get("problem") or ""), str(verdict.get("hint") or "")]
-    words += [str(i.get("item") or "") for i in (verdict.get("items") or []) if isinstance(i, dict) and not i.get("ok")]
+    judged = stations.read_check(verdict)
+    words = [str(verdict.get("problem") or ""), str(verdict.get("hint") or "")] + judged["not_ok"] + judged["added"]
     text = " ".join(words).lower()
     return any(str(k).lower() in text for k in piece.get("keywords") or [])
 
@@ -241,7 +254,7 @@ def run_trial(test_set: Dict[str, Any], client: LocalPlannerClient, repeats: int
                    "reply_tokens": None}
             try:
                 verdict = stations.check(client, full_node(p["node"]), top_node(design_file, design_text),
-                                         design_text=design_text)
+                                         design_text=design_text, siblings=siblings(test_set, p))
                 row["answer"] = verdict
                 row["verdict"] = verdict.get("verdict") if isinstance(verdict, dict) else None
                 row["outcome"], row["note"] = judge(p, verdict)
@@ -301,6 +314,7 @@ def score(result: Dict[str, Any]) -> Dict[str, Any]:
     goods = [r for r in rows.values() if r["expect"] == "PASS"]
     seconds = [a["seconds"] for a in result["answers"] if a.get("seconds") is not None]
     tokens = [a["prompt_tokens"] for a in result["answers"] if a.get("prompt_tokens")]
+    replies = [a["reply_tokens"] for a in result["answers"] if a.get("reply_tokens")]
     out = {"rows": [rows[k] for k in sorted(rows, key=lambda x: (x[0] != "G", x))], "answers": total,
            "usable_share": (usable / total) if total else 0.0,
            "faults_caught": sum(1 for r in faults if r["majority_right"]), "faults": len(faults),
@@ -308,7 +322,8 @@ def score(result: Dict[str, Any]) -> Dict[str, Any]:
            "right_reason": sum(1 for r in faults if r["majority_right"] and r["reason_majority"]),
            "cut_offs": sum(1 for a in result["answers"] if a.get("cut_off")),
            "seconds_avg": (sum(seconds) / len(seconds)) if seconds else None,
-           "prompt_tokens_max": max(tokens) if tokens else None, "complete": False, "bar_lines": [], "bar_met": None}
+           "prompt_tokens_max": max(tokens) if tokens else None, "reply_tokens_max": max(replies) if replies else None,
+           "complete": False, "bar_lines": [], "bar_met": None}
     complete = (not result["stopped"] and not result["only"]
                 and set(result["pieces_run"]) == set(result["expected"]) and total == len(result["expected"]) * result["repeats"])
     out["complete"] = complete
@@ -351,7 +366,9 @@ def print_scorecard(result: Dict[str, Any], say=print) -> Dict[str, Any]:
     say(f"  answers {s['answers']}, usable {s['usable_share']:.0%}, cut off {s['cut_offs']}"
         + (f", {s['seconds_avg']:.1f} s per check on average" if s["seconds_avg"] is not None else "")
         + (f", largest prompt {s['prompt_tokens_max']} tokens of a {result['profile_settings'].get('num_ctx')}-token "
-           "window" if s["prompt_tokens_max"] else ""))
+           "window" if s["prompt_tokens_max"] else "")
+        + (f", largest reply {s['reply_tokens_max']} tokens of a {result['profile_settings'].get('num_predict')}-token "
+           "cap" if s["reply_tokens_max"] else ""))
     if s["cut_offs"]:
         say(f"  {s['cut_offs']} question(s) or answer(s) were CUT OFF: fix the setting (window or reply size) and run "
             "the trial again.")

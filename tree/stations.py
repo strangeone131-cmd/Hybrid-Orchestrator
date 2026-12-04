@@ -1,6 +1,6 @@
 r"""tree/stations.py - the model STATIONS of the tree: Split, Specify and Check (one small job per call).
 
-VERSION 1.2.0  (2026-12-04, CR 56; 1.1.0 CR 55; roadmap.md sections 39.4, 39.6 and 39.8)
+VERSION 1.3.0  (2026-12-04, CR 58; 1.2.0 CR 56; 1.1.0 CR 55; roadmap.md sections 39.4, 39.6 and 39.8)
 
 Each station builds a SMALL prompt that holds only what its job needs - its own node, the parent's contract and the
 short registry summary, never the whole project - asks for one fixed JSON form (structured output), and returns the
@@ -9,6 +9,8 @@ answer. It does not store anything and does not decide what happens next: tree/p
   split(client, parent, design_text, registry, feedback)       -> split_answer   (all children of one branch)
   specify(client, node, parent, siblings, registry, feedback, design_text)  -> specify_answer (one child)
   check(client, node, parent, design_text)                     -> check_answer   (PASS / FAIL by a DIFFERENT model)
+  read_check(answer)                                           -> what the checker's answer says, judged by CODE
+                                                                  (1.3.0; used by tree/planner.py and checker_trial.py)
   (1.1.0) design_text is given only to parts DIRECTLY under the top node (their parent is the whole program, so the
   design document is their real contract). Deeper parts keep only their parent's contract (small prompts).
 
@@ -17,6 +19,22 @@ A model error (Pinky away, cut-off answer, not JSON) comes back as local_planner
 
 CHANGELOG
 ---------
+1.3.0  2026-12-04  CR 58 (B3 round 1, the user's findings): the checker had one free list of "items", so it chose what
+                   to check: it checked the part's own lines and never asked what the part LEFT OUT or CHANGED (F4) or
+                   whether a text was exact (F3). Now (a) the answer form check_answer has five REQUIRED sections,
+                   filled in before the verdict: acceptance, constraints, parent_rules (the parent's rules the part
+                   must keep: nothing left out, nothing changed), texts (every exact text or value, character for
+                   character) and added (anything not asked for); (b) the instructions are the same five numbered
+                   steps; (c) the check prompt also shows the PARENT'S constraints and acceptance (deeper parts are
+                   checked against their parent only, so the parent's rules must be in front of the checker);
+                   (d) read_check(): ONE place where code judges an answer - PASS is accepted only when every line of
+                   every section is ok and nothing is added (else a slip), used by the planner and the trial alike.
+                   Independent review before CR 58: the check prompt also lists the SIBLING parts and step 3 asks for
+                   the parent's rules that touch what this part provides and that no sibling takes care of (a maker
+                   cannot dodge a rule by narrowing its purpose; no false alarms for a sibling's rules); the top
+                   node's placeholder acceptance is not shown as a rule; "none" / "nothing" / "n/a" in added do not
+                   count; a PASS that skips some of the part's own acceptance items or constraints is a slip (counted up to
+                   the form's own limit, so a part with more lines than the form allows can still pass).
 1.2.0  2026-12-04  CR 56 (backlog B3; found by the independent review): the CHECKER's instructions say what the design
                    document is for. It is given only to the parts directly under the top node, whose parent is just a
                    label, so there the design document IS the parent's content. The checker is now told so: every
@@ -30,7 +48,7 @@ CHANGELOG
 """
 
 import json
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from engine import schemas, prompt_size
 
@@ -56,13 +74,21 @@ SPECIFY_SYSTEM = (
     "the part is one class with a few small methods, else 'branch'. Answer only in the JSON form you are given.")
 
 CHECK_SYSTEM = (
-    "You are the CHECKER of a software assembly line. You did not make this part. Check it against its "
-    "parent's contract and its own acceptance items. For each item say ok true or false. Verdict PASS only if "
-    "every item is ok and the part keeps the parent's contract. When the design document is given, it is the "
-    "parent's content: every number, text, time and rule in the part must match it (the same value in other units, "
-    "such as 1000 ms for 1 s, matches), and the part must not add any feature or behaviour it does not ask for; "
-    "names of classes and methods are fine. On FAIL give the reason code, the problem in one sentence and, if you "
-    "can, a short hint. Answer only in the JSON form you are given.")
+    "You are the CHECKER of a software assembly line. You did not make this part. The part must match its PARENT; "
+    "when the design document is given, it is the parent's content. Fill in the form in this order. "
+    "1. acceptance: each of the part's acceptance items; ok is true only if it agrees with the parent. "
+    "2. constraints: each of the part's constraints; ok is true only if it agrees with the parent. "
+    "3. parent_rules: each rule of the parent that touches what this part provides and that no sibling part takes "
+    "care of (every number, limit, text, time and behaviour); ok is true only if the part keeps it exactly. Nothing "
+    "may be left out or changed. "
+    "4. texts: each exact text or value the part names; ok is true only if it is character for character what the "
+    "parent says (the same value in other units, such as 1000 ms for 1 s, matches). "
+    "5. added: every feature or behaviour the part adds that the parent does not ask for; names of classes and "
+    "methods are fine; leave it empty if there is none. "
+    "Then the verdict: PASS only if every line is ok and nothing is added; otherwise FAIL with the reason code, the "
+    "problem in one sentence and, if you can, a short hint. Answer only in the JSON form you are given.")
+
+CHECK_SECTIONS = ("acceptance", "constraints", "parent_rules", "texts")    # (1.3.0) the lines with ok true/false
 
 
 def _contract(node: Dict[str, Any]) -> str:
@@ -115,9 +141,61 @@ def specify(client, node: Dict[str, Any], parent: Dict[str, Any], siblings: List
     return _ask(client, SPECIFY_SYSTEM, "\n\n".join(parts), f"specify {node['id']}", "specify_answer")
 
 
-def check(client, node: Dict[str, Any], parent: Dict[str, Any], design_text: str = "") -> Any:
+def _parent_rules(parent: Dict[str, Any], design_text: str = "") -> str:
+    """(1.3.0) The parent's own constraints and acceptance: the rules a child must keep (values flow down). Not for
+    the top node when the design document is shown: its acceptance is only a placeholder ("the program does
+    everything...") that no single part does (independent review before CR 58)."""
+    if design_text and int(parent.get("level", 0)) == 0:
+        return ""
+    lines = []
+    if parent.get("constraints"):
+        lines.append("its constraints: " + "; ".join(parent["constraints"]))
+    if parent.get("acceptance"):
+        lines.append("its acceptance: " + "; ".join(parent["acceptance"]))
+    return ("\n" + "\n".join(lines)) if lines else ""
+
+
+def check(client, node: Dict[str, Any], parent: Dict[str, Any], design_text: str = "",
+          siblings: List[Dict[str, Any]] = ()) -> Any:
     shown = {k: node[k] for k in ("id", "kind", "purpose", "contract", "constraints", "acceptance", "owned_classes")}
-    parts = [f"THE PARENT {parent['id']} - {parent['purpose']}\n{_contract(parent)}"] + _design(parent, design_text) + [
+    sib = "\n".join(f"- {s['id']} {s.get('name', '')}: {s['purpose']} Provides: "
+                    f"{'; '.join(s['contract']['provides']) or '(nothing)'}"
+                    for s in siblings if s["id"] != node["id"]) or "(none)"
+    parts = [f"THE PARENT {parent['id']} - {parent['purpose']}\n{_contract(parent)}{_parent_rules(parent, design_text)}"] + \
+        _design(parent, design_text) + ["ITS SIBLING PARTS (they take care of their own rules):\n" + sib] + [
              "THE PART TO CHECK (JSON):\n" + json.dumps(shown, ensure_ascii=False, indent=1),
-             "Check every acceptance item and the contract. Now check " + node["id"] + "."]
+             "Fill in every section of the form, step by step, then give the verdict. Now check " + node["id"] + "."]
     return _ask(client, CHECK_SYSTEM, "\n\n".join(parts), f"check {node['id']}", "check_answer")
+
+
+NOTHING_ADDED = {"none", "nothing", "n/a", "na", "no", "-", "no additions", "nothing added", "none added",
+                 "no addition", "nothing is added"}
+
+
+def read_check(answer: Any, node: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """(1.3.0) What a checker's answer says, judged by CODE (the one place for this rule).
+    Returns {usable, verdict, why, not_ok, added}: usable False = the answer is outside the form, or a PASS that
+    disagrees with its own lines (a line not ok, something added) or that skipped some of the part's own acceptance
+    items or constraints (when the node is given) - a checker slip. not_ok = the lines (with their section) that
+    are not ok; added = what the checker says was added ("none", "nothing", "n/a" and the like do not count)."""
+    bad = schemas.validate(answer, schemas.load("check_answer"))
+    if bad:
+        return {"usable": False, "verdict": None, "why": "answer outside the form: " + "; ".join(bad),
+                "not_ok": [], "added": []}
+    not_ok = [f"{sec}: {line['item']}" for sec in CHECK_SECTIONS for line in answer[sec] if not line["ok"]]
+    added = [a for a in answer["added"] if a.strip().strip(".").lower() not in NOTHING_ADDED]
+    if answer["verdict"] == "PASS" and node is not None:
+        form = schemas.load("check_answer")["properties"]
+        need = {sec: min(len(node.get(sec) or []), int(form[sec].get("maxItems", 10 ** 6)))     # never more than the
+                for sec in ("acceptance", "constraints")}                                      # form allows
+        skipped = [f"{sec} ({len(answer[sec])} lines for {need[sec]} in the part)"
+                   for sec in ("acceptance", "constraints") if len(answer[sec]) < need[sec]]
+        if skipped:
+            return {"usable": False, "verdict": "PASS", "why": "verdict PASS, but it skipped some of the part's own "
+                    "lines: " + "; ".join(skipped), "not_ok": not_ok, "added": added}
+    if answer["verdict"] == "PASS" and (not_ok or added):
+        why = "verdict PASS, but " + "; ".join(
+            ([f"these lines are not ok: {'; '.join(not_ok)}"] if not_ok else [])
+            + ([f"it lists additions: {'; '.join(added)}"] if added else []))
+        return {"usable": False, "verdict": "PASS", "why": why, "not_ok": not_ok, "added": added}
+    return {"usable": True, "verdict": answer["verdict"], "why": "", "not_ok": not_ok, "added": added}
