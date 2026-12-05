@@ -1,6 +1,6 @@
 r"""engine/schemas - the FIXED JSON ANSWER FORMS of the tree redesign (structure only; never data).
 
-VERSION 1.0.1  (2026-12-04, CR 58; 1.0.0 CR 55; roadmap.md sections 39.3, 39.4, 39.6 and 39.8)
+VERSION 1.1.0  (2026-12-05, CR 75; 1.0.1 CR 58; 1.0.0 CR 55; roadmap.md sections 39.3, 39.4, 39.6, 39.8, 39.15)
 
 What it is
   Each .json file in this folder is one FORM: the exact shape an answer must have. The same form does two jobs:
@@ -13,20 +13,28 @@ What it is
   node.json            one node of the tree, branch or leaf (39.3) - the stored shape
   split_answer.json    the SPLIT station's answer: all children of one branch (39.4)
   specify_answer.json  the SPECIFY station's answer: one child filled in (39.4)
-  check_answer.json    the CHECKER's answer for one piece (39.6); (CR 58) version 2: five required check sections
-                       (acceptance, constraints, parent_rules, texts, added) BEFORE the verdict, reason code, problem, hint
+  check_answer.json    the CHECKER's answer for one piece (39.6); (CR 75) version 3: the checker answers BY NUMBER
+                       (A1.., C1.., R<chapter>.<n>) in three sections (acceptance, constraints, parent_rules), then
+                       added, the verdict, reason code, problem and hint; no rule text is copied (39.15 item 1)
 
   load(name)            -> the form as a dict
   validate(answer, form) -> a list of plain problems ([] = the answer fits the form)
+  check_form(a_ids, c_ids, r_ids) -> (1.1.0) check_answer narrowed to ONE part's numbers: the acceptance and
+                           constraints lists hold exactly that many lines, each with one of the part's own numbers;
+                           the parent_rules list may only name numbers that exist. Sent to Ollama as the structured
+                           output, so the checker cannot invent a number; read_check still checks every answer.
   The checker understands the small part of JSON Schema the forms use: type, properties, required,
   additionalProperties false, enum, items, minItems, maxItems, minLength, maxLength. Standard library only.
 
 CHANGELOG
 ---------
+1.1.0  2026-12-05  CR 75: check_answer.json version 3 (answers by number, no "texts" section) and check_form(), the
+                   form narrowed to one part's numbers. load(), validate() and for_ollama() are unchanged.
 1.0.1  2026-12-04  CR 58: text only - the description of check_answer.json (now version 2). No change in what the code does.
 1.0.0  2026-12-04  new (CR 55): phase 2 groundwork of the tree redesign. Not used by the running orchestrator yet.
 """
 
+import copy
 import json
 from pathlib import Path
 from typing import Any, Dict, List
@@ -51,6 +59,23 @@ def load(name: str) -> Dict[str, Any]:
         raise ValueError(f"No answer form called '{name}'. The forms are: {', '.join(FORM_NAMES)}.")
     with open(FORMS_DIR / f"{name}.json", encoding="utf-8") as f:
         return json.load(f)
+
+
+def check_form(acceptance_ids: List[str], constraint_ids: List[str], rule_ids: List[str]) -> Dict[str, Any]:
+    """(1.1.0) The check_answer form narrowed to one part: the acceptance list holds exactly one line per A number,
+    the constraints list one per C number, and every id is one of the given numbers; the parent_rules list names
+    1 to all of the R numbers (none when there are none). A section with no numbers must stay empty."""
+    form = copy.deepcopy(load("check_answer"))
+    props = form["properties"]
+    for section, wanted, exact in (("acceptance", acceptance_ids, True), ("constraints", constraint_ids, True),
+                                   ("parent_rules", rule_ids, False)):
+        sec = props[section]
+        ids = [str(i) for i in wanted]
+        if ids:
+            sec["items"]["properties"]["id"] = {"type": "string", "enum": ids}
+        sec["maxItems"] = len(ids)
+        sec["minItems"] = len(ids) if exact else min(1, len(ids))
+    return form
 
 
 def for_ollama(form: Dict[str, Any]) -> Dict[str, Any]:

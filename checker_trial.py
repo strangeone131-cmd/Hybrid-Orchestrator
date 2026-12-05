@@ -1,6 +1,6 @@
 r"""checker_trial.py - the KNOWN-FAULT TEST of the tree's checker (backlog B3; roadmap.md sections 38 item 4, 39.6).
 
-VERSION 1.4.0  (2026-12-04, CR 61; 1.3.0 CR 60; 1.2.0 CR 59; 1.1.0 CR 58; 1.0.0 CR 56)
+VERSION 1.5.0  (2026-12-05, CR 75; 1.4.0 CR 61; 1.3.0 CR 60; 1.2.0 CR 59; 1.1.0 CR 58; 1.0.0 CR 56)
 
 What it does
   Measures a checker BEFORE it is trusted. It sends a frozen set of planned parts (a "checker test set", DATA in
@@ -52,6 +52,12 @@ program fault. A machine problem (Pinky away, a failed model switch) STOPS the t
 
 CHANGELOG
 ---------
+1.5.0  2026-12-05  CR 75 (roadmap 39.15 item 1, backlog A20): the checker answers BY NUMBER (tree/stations 1.4.0,
+                   answer form version 3). Each part is judged with its numbers (stations.numbered: the part's A1..,
+                   C1.., the design document's rules R<chapter>.<n>), exactly as the tree's planner judges it, so a
+                   skipped or doubled number is not usable. Each answer row also records the numbers the checker
+                   marked not ok (failed_numbers), so a reader sees at once which rule it pointed at. The test sets,
+                   the bar and the scorecard are unchanged; an old result file still loads for --compare.
 1.4.0  2026-12-04  CR 61: the CODE RULES come first, as in a real tree (tree/inspection.escaped_text: escaped quote
                    marks). A part the code rule fails is "caught by the code rule" (or a false alarm for a good
                    part) and the checker is not asked, exactly as the tree would not ask it. --no-code-rules sends
@@ -106,7 +112,7 @@ from tree import stations                              # noqa: E402
 from tree.inspection import escaped_text               # noqa: E402
 from tree.planner import MACHINE_KINDS, design_title   # noqa: E402
 
-TRIAL_VERSION = "1.4.0"
+TRIAL_VERSION = "1.5.0"
 SET_FORMAT = "orchestrator checker test 1"
 RESULT_FORMAT = "orchestrator checker trial result 1"
 TESTS_DIR = cfg.WORKSPACE_ROOT / "checker_tests"
@@ -231,9 +237,16 @@ def siblings(test_set: Dict[str, Any], piece: Dict[str, Any]) -> List[Dict[str, 
             if p["design"] == piece["design"] and p["expect"] == "PASS" and p["node"]["id"] != piece["node"]["id"]]
 
 
-def judge(piece: Dict[str, Any], verdict: Any) -> Tuple[str, str]:
-    """(outcome, note) for one checker answer. (1.1.0) Judged by the tree's own rule, tree/stations.read_check()."""
-    judged = stations.read_check(verdict, full_node(piece["node"]))
+def numbers_for(test_set: Dict[str, Any], piece: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
+    """(1.5.0) The part's numbered lines as the checker sees them (tree/stations.numbered)."""
+    design_file, design_text = test_set["designs"][piece["design"]]
+    return stations.numbered(full_node(piece["node"]), top_node(design_file, design_text), design_text)
+
+
+def judge(piece: Dict[str, Any], verdict: Any, numbers: Optional[Dict[str, Any]] = None) -> Tuple[str, str]:
+    """(outcome, note) for one checker answer. (1.1.0) Judged by the tree's own rule, tree/stations.read_check();
+    (1.5.0) with the part's numbers (numbers_for) when given, as the tree does."""
+    judged = stations.read_check(verdict, full_node(piece["node"]), numbers)
     if not judged["usable"]:
         return "not usable", judged["why"]
     note = judged["why"]                                     # (1.2.0) a mismatch between the word and the lines
@@ -298,7 +311,8 @@ def run_trial(test_set: Dict[str, Any], client: LocalPlannerClient, repeats: int
             last.clear()
             row = {"piece": p["id"], "seed": seed, "expect": p["expect"], "verdict": None, "answer": None,
                    "outcome": "", "note": "", "reason_hit": False, "cut_off": False, "seconds": None, "prompt_tokens": None,
-                   "reply_tokens": None, "code_rule": False}
+                   "reply_tokens": None, "code_rule": False, "failed_numbers": []}
+            numbers = numbers_for(test_set, p)                     # (1.5.0) the part's lines by number
             found = code_rules(p) if use_code_rules else []
             if found:                           # (1.4.0) as in the tree: the code rule fails it, no checker call
                 row["code_rule"] = True
@@ -315,8 +329,10 @@ def run_trial(test_set: Dict[str, Any], client: LocalPlannerClient, repeats: int
                 verdict = stations.check(client, full_node(p["node"]), top_node(design_file, design_text),
                                          design_text=design_text, siblings=siblings(test_set, p))
                 row["answer"] = verdict
-                row["verdict"] = stations.read_check(verdict, full_node(p["node"]))["verdict"] if isinstance(verdict, dict) else None
-                row["outcome"], row["note"] = judge(p, verdict)
+                judged = stations.read_check(verdict, full_node(p["node"]), numbers) if isinstance(verdict, dict) else {}
+                row["verdict"] = judged.get("verdict")
+                row["failed_numbers"] = judged.get("not_ok_ids") or []
+                row["outcome"], row["note"] = judge(p, verdict, numbers)
                 row["reason_hit"] = row["outcome"] == "caught" and reason_hit(p, verdict)
             except stations.StationRefused as e:
                 row["outcome"], row["note"] = "not usable", f"{e.kind}: {e.message}"
@@ -336,6 +352,7 @@ def run_trial(test_set: Dict[str, Any], client: LocalPlannerClient, repeats: int
             shown = row["verdict"] or "-"
             extra = f"; {row['note']}" if row["note"] else ""
             say(f"  {p['id']:<4} seed {seed}: the lines say {shown} -> {row['outcome']}"
+                + (f" (not ok: {', '.join(row['failed_numbers'])})" if row["failed_numbers"] else "")
                 + (" (reason named)" if row["reason_hit"] else "")
                 + (" - CUT OFF: a setting must be fixed" if row["cut_off"] else "")
                 + (f"; {row['seconds']:.0f} s, {row['prompt_tokens']} prompt tokens" if row["seconds"] is not None else "")

@@ -1,6 +1,6 @@
 r"""check_tree_two_level.py - self-check of the tree storage (phase 3) and the two-level planning line (phase 4).
 
-VERSION 1.2.3  (2026-12-04, text only, CR 63; 1.2.2 CR 61; 1.2.1 CR 59; 1.2.0 CR 58; 1.1.0 CR 55 after CR 53; roadmap.md section 39)
+VERSION 1.3.0  (2026-12-05, CR 75; 1.2.3 CR 63; 1.2.2 CR 61; 1.2.1 CR 59; 1.2.0 CR 58; 1.1.0 CR 55 after CR 53; roadmap 39)
 
 Runs on any computer with NO Pinky, NO Gemini and NO API key, in a temporary workspace (your real database,
 projects and data\practice are NOT touched). The models are practice-mode stand-ins answering from scripts held in
@@ -16,6 +16,9 @@ on the models you choose; your real list is not read.
   4. the top outline rejected (R): nothing is stored; the message says how to get a new split (--continue)
   5. the same problem twice: early stop (REPEATED_PROBLEM), the level stays open; a checker PASS that disagrees
      with its own items is a counted slip (MODEL_SLIP), checked again
+     (1.3.0) the COVERAGE CHECK at the level gate: in the golden run the three parts confirm every rule of the
+     design document (coverage PASS); with rules no part confirmed, A = fine closes the level (logged ACCEPTED),
+     R = missing keeps it open (ESCALATED, NOT_COVERED)
   6. a machine stop in the middle: nothing counted, a second run without --continue is refused, with --continue
      it finishes - and asks no new split
   7. the maker and the checker must be different models
@@ -33,6 +36,14 @@ Usage (from C:\AI\Orchestrator\code):
 
 CHANGELOG
 ---------
+1.3.0  2026-12-05  CR 75: the checker's stand-in answers use the answer form version 3, BY NUMBER: each answer holds
+                   exactly the numbers of the part it checks (N1.1: A1-A5; N1.2: A1-A5 and C1, later A1-A6; N1.3: A1)
+                   and the R numbers of data\DD\alphabet_adder.md cut by tree/rules.py (the golden run's three parts
+                   confirm all of them between them, so its coverage check passes). On purpose changed: the slip
+                   check uses a PASS that answers A1 twice (a skipped number is now refused by the narrowed form
+                   itself); the maker's feedback names the failed line by number with its text ("A5 (writes the 9
+                   event lines in order): ..."); the check prompt carries the design document as numbered rules.
+                   New: the coverage check (A = fine closes the level, R = missing keeps it open) - 3 new checks.
 1.2.3  2026-12-04  text only (CR 63, backlog A13): one check name said "the profile says the model cannot think" for
                    think null; it now says "the profile's think is null: not sent". What is checked does not change (still 57).
 1.2.2  2026-12-04  CR 61: the Inspection station finds escaped quote marks in a specified child (2 new checks).
@@ -93,7 +104,8 @@ import local_planner_client as LP                  # noqa: E402
 from engine import practice_link as PL            # noqa: E402
 from tree.storage import TreeStore, TreeError     # noqa: E402
 from tree.inspection import inspect_split, inspect_specify   # noqa: E402
-from tree.planner import TreePlanner              # noqa: E402
+from tree.planner import TreePlanner               # noqa: E402
+from tree import rules as RULES                    # noqa: E402
 import tree_plan                                   # noqa: E402
 
 RESULTS = []
@@ -127,18 +139,24 @@ def spec(part, acceptance, owned=None, kind="leaf"):
             "acceptance": acceptance, "owned_classes": owned or part["owned_classes"]}
 
 
-def lines(what, last_ok, n=12):
-    """(1.2.0) n answer lines, every one ok except perhaps the last: at least as many as a part's own acceptance items
-    or constraints, so a PASS never counts as skipping the part's own lines."""
-    return [{"item": f"{what} {i}", "ok": True} for i in range(1, n)] + [{"item": f"{what} {n}", "ok": last_ok}]
+def lines(letter, n, last_ok=True, note=""):
+    """(1.3.0) the answer lines A1..An (or C1..Cn), every one ok except perhaps the last (with a short note)."""
+    return [{"id": f"{letter}{i}", "ok": True if i < n else last_ok,
+             "note": "" if (i < n or last_ok) else (note or "not ok")} for i in range(1, n + 1)]
 
 
-def verdict(ok, code="NONE", problem="", hint=""):
+def verdict(ok, code="NONE", problem="", hint="", acc=5, con=0, rules=None, note="the 5 s close is missing"):
+    """(1.3.0) a checker answer by number for a part with `acc` acceptance items and `con` constraints, confirming
+    the R numbers `rules` (default: the first rule only); a FAIL marks the last acceptance line with `note`."""
     return {"verdict": "PASS" if ok else "FAIL", "reason_code": code,
-            "acceptance": lines("acceptance", ok), "constraints": lines("constraint", True, 3),
-            "parent_rules": [{"item": "keeps the parent's contract", "ok": True}], "texts": [], "added": [],
-            "problem": problem, "hint": hint}
+            "acceptance": lines("A", acc, ok, note), "constraints": lines("C", con),
+            "parent_rules": [{"id": r, "ok": True, "note": ""} for r in (rules if rules is not None else ALL_R[:1])],
+            "added": [], "problem": problem, "hint": hint}
 
+
+ALL_R = RULES.ids(RULES.cut((REAL_DATA / "DD" / "alphabet_adder.md").read_text(encoding="utf-8")))  # (1.3.0)
+_third = max(1, len(ALL_R) // 3)
+R_LOGIC, R_WINDOW, R_PROGRAM = ALL_R[:_third], ALL_R[_third:2 * _third], ALL_R[2 * _third:]   # together: all of them
 
 LOGIC_ACC = ["ForwardLetter(0) is A and ForwardLetter(25) is Z", "BackwardLetter(0) is Z and BackwardLetter(25) is A",
              "' 7 ' is valid with value 7; '0', '101', '2.5', 'abc' and '' are not", "Sum(25,30) is 55",
@@ -161,12 +179,13 @@ GOLDEN = [
     {"model": Q, "match": "specify N1.2", "reply": spec(WINDOW, WINDOW_ACC)},
     {"model": Q, "match": "specify N1.3", "reply": spec(PROGRAM, PROGRAM_ACC)},
     # the checker: N1.2 fails
-    {"model": G, "match": "check N1.1", "reply": verdict(True)},
-    {"model": G, "match": "check N1.2", "reply": verdict(False, "CHECK_FAILED", WINDOW_PROBLEM, "add the 5 s close")},
-    {"model": G, "match": "check N1.3", "reply": verdict(True)},
+    {"model": G, "match": "check N1.1", "reply": verdict(True, rules=R_LOGIC)},
+    {"model": G, "match": "check N1.2", "reply": verdict(False, "CHECK_FAILED", WINDOW_PROBLEM, "add the 5 s close",
+                                                         con=1, rules=R_WINDOW)},
+    {"model": G, "match": "check N1.3", "reply": verdict(True, acc=1, rules=R_PROGRAM)},
     # Qwen redoes N1.2 with the problem; Gemma passes it
     {"model": Q, "match": "5 seconds", "reply": spec(WINDOW, WINDOW_ACC_FIXED)},
-    {"model": G, "match": "check N1.2", "reply": verdict(True)},
+    {"model": G, "match": "check N1.2", "reply": verdict(True, acc=6, con=1, rules=R_WINDOW)},
 ]
 
 
@@ -324,6 +343,9 @@ def main() -> int:
         check("events: N1.2 failed the check (CHECK_FAILED), then passed; the level gate passed",
               ("N1.2", "check", "FAIL", "CHECK_FAILED") in ev and ev.count(("N1.2", "check", "PASS", "")) == 1
               and ev[-1] == ("N1", "level gate", "PASS", ""), ev)
+        check(f"(1.3.0) coverage: the three parts confirm all {len(ALL_R)} rules of the design document between them "
+              "(coverage PASS, nothing asked)", ("N1", "coverage", "PASS", "") in ev
+              and not any("COVERAGE:" in s for s in said), ev[-3:])
         check("model swaps only at batch boundaries: Qwen -> Gemma -> Qwen -> Gemma = 3", res["swaps"] == 3, res)
         check("no model signed off its own work (every PASS of a check is by the checker)",
               all(e["model"] == G for e in store.events() if e["station"] == "check"))
@@ -349,7 +371,7 @@ def main() -> int:
         same = GOLDEN[1:2] + [GOLDEN[3], GOLDEN[4], GOLDEN[5], GOLDEN[6], GOLDEN[7], GOLDEN[8],
                                {"model": Q, "match": "5 seconds", "reply": spec(WINDOW, WINDOW_ACC)},
                                {"model": G, "match": "check N1.2", "reply": verdict(False, "CHECK_FAILED",
-                                                                                    WINDOW_PROBLEM + ".", "")}]
+                                                                                    WINDOW_PROBLEM + ".", "", con=1)}]
         script("same", same)
         tp, store, said = planner("aa_same")
         res = quiet(tp.run)
@@ -360,30 +382,33 @@ def main() -> int:
         check("the level stays open: result ESCALATED, top node not PASSED",
               res["result"] == "ESCALATED" and store.row("N1")["status"] != "PASSED", res)
 
-        # (CR 59) a checker PASS that SKIPS the part's own acceptance lines is a counted slip, then checked again
-        # (a PASS with a line not ok is now simply a FAIL by its lines)
+        # (CR 59; 1.3.0) a checker PASS that answers one of the part's numbers twice (and so leaves one out) is a
+        # counted slip, then checked again (a plain skip is refused by the narrowed form itself)
         bad_pass = {"model": G, "match": "check N1.1",
-                    "reply": dict(verdict(True), acceptance=[{"item": "one line only", "ok": True}])}
+                    "reply": dict(verdict(True, rules=R_LOGIC), acceptance=lines("A", 4) + lines("A", 1))}
         script("slip", GOLDEN[1:2] + [GOLDEN[3], GOLDEN[4], GOLDEN[5], bad_pass,
-                                      {"model": G, "match": "check N1.2", "reply": verdict(True)}, GOLDEN[8], GOLDEN[6]])
+                                      {"model": G, "match": "check N1.2", "reply": verdict(True, con=1, rules=R_WINDOW)},
+                                      GOLDEN[8], GOLDEN[6]])
         tp, store, said = planner("aa_slip")
         res = quiet(tp.run)
         ev = [(e["node"], e["station"], e["outcome"], e["reason_code"]) for e in store.events()]
-        check("(CR 59) a checker PASS that skips the part's own lines is a MODEL_SLIP (1 try), checked again, then PASSED",
+        check("(1.3.0) a checker PASS that answers A1 twice is a MODEL_SLIP (1 try), checked again, then PASSED",
               res["result"] == "PASSED" and store.row("N1.1")["tries"] == 1 and PL.current().left() == 0
               and ("N1.1", "check", "FAIL", "MODEL_SLIP") in ev, (res, ev))
 
         # (CR 59, review) the verdict of the LINES in the planner: (c) a FAIL with every line ok PASSES, noted;
         # (a) a PASS with a line not ok FAILS as CHECK_FAILED and the maker gets the failed line; (b) hint NONE dropped
-        overruled = dict(verdict(False, "NONE", "the part adds the methods NextLetter and Sum", "NONE"),
-                         acceptance=lines("acceptance", True))
-        lines_fail = dict(verdict(True, "NONE", "", "NONE"), acceptance=lines("acceptance", False))
+        overruled = dict(verdict(False, "NONE", "the part adds the methods NextLetter and Sum", "NONE", rules=R_LOGIC),
+                         acceptance=lines("A", 5))
+        lines_fail = dict(verdict(True, "NONE", "", "NONE", con=1, rules=R_WINDOW),
+                          acceptance=lines("A", 5, False, "the 9 lines are not named"))
         script("by_lines", [GOLDEN[1], GOLDEN[3], GOLDEN[4], GOLDEN[5],
                             {"model": G, "match": "check N1.1", "reply": overruled},
                             {"model": G, "match": "check N1.2", "reply": lines_fail},
-                            {"model": G, "match": "check N1.3", "reply": verdict(True)},
-                            {"model": Q, "match": "acceptance: acceptance 12", "reply": spec(WINDOW, WINDOW_ACC_FIXED)},
-                            {"model": G, "match": "check N1.2", "reply": verdict(True)}])
+                            {"model": G, "match": "check N1.3", "reply": verdict(True, acc=1, rules=R_PROGRAM)},
+                            {"model": Q, "match": "A5 (writes the 9 event lines in order): the 9 lines are not named",
+                             "reply": spec(WINDOW, WINDOW_ACC_FIXED)},
+                            {"model": G, "match": "check N1.2", "reply": verdict(True, acc=6, con=1, rules=R_WINDOW)}])
         tp, store, said = planner("aa_by_lines")
         res = quiet(tp.run)
         evs = store.events()
@@ -397,7 +422,8 @@ def main() -> int:
         check("(CR 59) a PASS with a line not ok FAILS as CHECK_FAILED; the maker got the failed line (the script's "
               "re-specify answer matched it); no '(hint: NONE)'",
               res["result"] == "PASSED" and n12 and n12[0]["outcome"] == "FAIL" and n12[0]["reason_code"] == "CHECK_FAILED"
-              and "acceptance: acceptance 12" in n12[0]["detail"] and "hint: NONE" not in n12[0]["detail"]
+              and "A5 (writes the 9 event lines in order): the 9 lines are not named" in n12[0]["detail"]
+              and "hint: NONE" not in n12[0]["detail"]
               and PL.current().left() == 0, (res, n12))
 
         bad_split = dict(GOLDEN[0], match="split N1")
@@ -410,6 +436,25 @@ def main() -> int:
               res["result"] == "ESCALATED" and res2["result"] == "ESCALATED" and store.row("N1")["status"] == "ESCALATED",
               (res, res2))
 
+        # (1.3.0) the coverage check: the parts confirm only part of the rules
+        thin = [dict(a, reply=dict(a["reply"], parent_rules=[{"id": ALL_R[0], "ok": True, "note": ""}]))
+                if a.get("model") == G and a["reply"]["verdict"] == "PASS" else a for a in GOLDEN]
+        script("thin_ok", thin)
+        tp, store, said = planner("aa_thin_ok", approve=lambda t: True)
+        res = quiet(tp.run)
+        ev = [(e["node"], e["station"], e["outcome"], e["reason_code"]) for e in store.events()]
+        check("(1.3.0) rules no part confirmed are listed for the user; A = fine: the level closes, logged ACCEPTED",
+              res["result"] == "PASSED" and ("N1", "coverage", "ACCEPTED", "") in ev
+              and any("COVERAGE:" in s and f"{ALL_R[-1]}  " in s for s in said), (res, ev[-3:]))
+        script("thin_missing", thin)
+        tp, store, said = planner("aa_thin_missing", approve=lambda t: t != "coverage")
+        res = quiet(tp.run)
+        ev = [(e["node"], e["station"], e["outcome"], e["reason_code"]) for e in store.events()]
+        check("(1.3.0) R = missing: the level stays open (ESCALATED, NOT_COVERED), the parts stay PASSED",
+              res["result"] == "ESCALATED" and ("N1", "coverage", "ESCALATED", "NOT_COVERED") in ev
+              and store.row("N1")["status"] != "PASSED" and "--continue" in res["message"]
+              and all(store.row(f"N1.{i}")["status"] == "PASSED" for i in (1, 2, 3)), (res, ev[-3:]))
+
         # ========================================================== 6. machine stop and --continue
         print("6. a machine stop in the middle, then --continue")
         script("stop", GOLDEN[1:2] + [GOLDEN[3], {"model": Q, "fail": "NETWORK"}])
@@ -420,7 +465,8 @@ def main() -> int:
               and store.row("N1.2")["status"] == "NEW" and store.row("N1.2")["tries"] == 0, res)
         check("without --continue the next run is refused", quiet(planner("aa_stop")[0].run)["result"] == "EXISTS")
         script("stop2", [GOLDEN[4], GOLDEN[5], GOLDEN[6],
-                         {"model": G, "match": "check N1.2", "reply": verdict(True)}, GOLDEN[8]])
+                         {"model": G, "match": "check N1.2", "reply": verdict(True, con=1, rules=R_WINDOW)},
+                         GOLDEN[8]])
         res = quiet(planner("aa_stop")[0].run, go_on=True)
         check("with --continue it finishes without a new split (5 answers used, result PASSED)",
               res["result"] == "PASSED" and PL.current().left() == 0, res)
@@ -454,8 +500,11 @@ def main() -> int:
                                    and b["options"]["temperature"] == 0.1 for b in ck), ck[:1])
         text = lambda b: " ".join(str(m.get("content") or "") for m in b.get("messages") or [])
         spec_q = [b for b in mk if "specify N1." in text(b)]
-        check("Specify and Check of the parts under the top node get the design document",
-              spec_q and ck and all("THE DESIGN DOCUMENT" in text(b) for b in spec_q + ck))
+        check("Specify of the parts under the top node gets the design document; (1.3.0) Check gets it as numbered "
+              "rules (R<chapter>.<n>) and the part's lines numbered A1..",
+              spec_q and ck and all("THE DESIGN DOCUMENT" in text(b) for b in spec_q)
+              and all("THE PARENT'S RULES (the design document, cut into one numbered rule per sentence" in text(b)
+                      and f"{ALL_R[-1]}  " in text(b) and "A1  " in text(b) for b in ck))
         script("switch_fail", GOLDEN[1:2] + GOLDEN[3:6])
         tp, store, said = planner("aa_switch_fail", fail_switch=True)
         res = quiet(tp.run)

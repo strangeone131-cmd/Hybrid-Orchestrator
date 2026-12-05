@@ -1,6 +1,6 @@
 r"""tree_plan.py - plan a project as a TWO-LEVEL TREE (the tree redesign, phase 4; roadmap.md section 39).
 
-VERSION 1.1.0  (2026-12-04, CR 55; needs CR 53's model profiles)
+VERSION 1.2.0  (2026-12-05, CR 75; 1.1.0 CR 55; needs CR 53's model profiles)
 
 What it does
   Reads a design document, makes the top node, has the maker (Qwen) SPLIT it into parts, checks the split by code,
@@ -30,9 +30,13 @@ logged in data\tools\model_switch_log.jsonl. If it fails, the run STOPS (nothing
 In practice mode no switch is sent anywhere: the screen only says which profile would be loaded.
 Answer to the top outline: A = approve (it is then locked), R = reject (nothing below the top node is stored; for a
 new split run the same command again with --continue).
+(1.2.0) At the end of the level, rules of the design document that NO part confirmed are listed (the coverage check):
+A = fine, no check needed (the level closes), R = something is missing (the level stays open and waits for you).
 
 CHANGELOG
 ---------
+1.2.0  2026-12-05  CR 75: the answer question also serves the coverage check at the level gate (tree/planner 1.4.0):
+                   "Rules no part covers" with A = fine / R = missing. Nothing else changed.
 1.1.0  2026-12-04  CR 55 (re-based on CR 53's model profiles): the maker and the checker are PROFILES (roles
                    local_planner and checker), chosen with --use ROLE=PROFILE or --maker/--checker PROFILE; their
                    settings come only from the profiles (no hard-coded checker temperature or thinking any more);
@@ -121,8 +125,10 @@ def make_clients(project: str, maker_profile, checker_profile):
 
 
 def ask_user(text: str) -> bool:
+    question = ("Rules no part covers: A = fine, no check needed, R = something is missing: " if text == "coverage"
+                else "Approve this top outline? A = approve, R = reject: ")       # (1.2.0) the coverage check
     while True:
-        a = input("Approve this top outline? A = approve, R = reject: ").strip().upper()
+        a = input(question).strip().upper()
         if a in ("A", "R"):
             return a == "A"
 

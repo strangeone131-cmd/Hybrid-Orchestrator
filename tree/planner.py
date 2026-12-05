@@ -1,6 +1,6 @@
 r"""tree/planner.py - the PLANNING LINE for a two-level tree: Split, approval, Specify, Inspection, Check (phase 4).
 
-VERSION 1.3.0  (2026-12-04, CR 59; 1.2.0 CR 58; 1.1.0 CR 55 after CR 53; roadmap.md section 39)
+VERSION 1.4.0  (2026-12-05, CR 75; 1.3.0 CR 59; 1.2.0 CR 58; 1.1.0 CR 55 after CR 53; roadmap.md 39, 39.15)
 
 The order of work (39.4 and 39.6):
   1. the TOP NODE is made by code from the design document (level 0)
@@ -12,6 +12,10 @@ The order of work (39.4 and 39.6):
      its reason code (engine/reason_codes.py): back to Specify with the problem and hint, or to the user
   6. 4 and 5 repeat (one model swap at each batch boundary) until every child has passed or waits for the user
   7. LEVEL GATE: the top node passes only when every child has passed
+     (1.4.0) and then the COVERAGE CHECK (39.15 item 2, the 100% rule by code): every numbered rule of the design
+     document must have been confirmed ok by at least one passed part. Rules no part covers are shown to the user
+     as sentences: A = fine, no check needed (the level closes); R = something is missing (the level stays open
+     and waits for the user). Only "missing" holds the level.
 Everything is saved as it happens (tree/storage.py), so a stopped run can go on with --continue - and only then.
 A machine problem (Pinky away, the practice script out of step) STOPS at once and counts nothing.
 MODEL SWAPS (1.1.0): before the first call and at every batch boundary where the model changes, the client's
@@ -22,6 +26,15 @@ change orders (phase 6).
 
 CHANGELOG
 ---------
+1.4.0  2026-12-05  CR 75 (roadmap 39.15 items 1 and 2): the checker answers BY NUMBER (tree/stations 1.4.0). check_one
+                   gives read_check() the part's numbers (stations.numbered), so a skipped or doubled number is a
+                   slip; the maker's feedback names each failed rule by number WITH its text, looked up by code
+                   ("R3.4 (Line 2, backward: Z appears at 6.5 s ...): starts at 6.25 s"), so Qwen sees the rule it
+                   broke without the checker copying it. A passed part's confirmed R numbers are kept (tree meta
+                   "covered <id>"); at the level gate the COVERAGE CHECK lists every rule no passed part confirmed and
+                   asks the user once: A = fine, no check needed (the level closes; logged), R = missing (the level
+                   waits, reason NOT_COVERED). The user's design of 2026-12-05: descriptive sentences ("so the person
+                   can watch it being typed") need no part, so they never fail a level silently.
 1.3.0  2026-12-04  CR 59: the check's verdict comes from stations.read_check() (taken from the checker's LINES, not its
                    last word). A FAIL with no problem text gets the failed lines as its problem, and a problem text
                    that does not hold them gets them added, so the maker always sees the failed lines; a hint "NONE"
@@ -52,6 +65,7 @@ import conductor_config as cfg
 from engine import reason_codes as RC
 from local_planner_client import PlannerError
 from tree import stations
+from tree import rules as RULES
 from tree.inspection import inspect_split, inspect_specify
 from tree.storage import TreeStore, TreeError
 
@@ -230,7 +244,8 @@ class TreePlanner:
                 raise
             self._failed_try(node_id, "check", self.checker.model, "MODEL_SLIP", f"checker: {e.kind}: {e.message}")
             return                      # stays SPECIFIED: checked again in the next batch
-        judged = stations.read_check(verdict, node)              # (1.2.0) one rule, in tree/stations.py
+        numbers = stations.numbered(node, top, self.design_text)   # (1.4.0) the lines by number
+        judged = stations.read_check(verdict, node, numbers)       # (1.2.0) one rule, in tree/stations.py
         if judged["verdict"] is None:
             self._failed_try(node_id, "check", self.checker.model, "BAD_FORM", "checker: " + judged["why"])
             return
@@ -240,6 +255,7 @@ class TreePlanner:
             self._failed_try(node_id, "check", self.checker.model, "MODEL_SLIP", "checker: " + judged["why"])
             return
         if judged["verdict"] == "PASS":                          # (1.3.0) the verdict of the LINES
+            self.store.set_meta(f"covered {node_id}", ",".join(judged["ok_rules"]))   # (1.4.0) for the coverage
             self.store.set_status(node_id, "PASSED")
             self.store.log(node_id, "check", "PASS", self.checker.model, detail=judged["why"])
             self.say(f"  {node_id} {node['name']}: PASSED (signed off by {self.checker.model})")
@@ -248,10 +264,13 @@ class TreePlanner:
                 self.say(f"    (the checker wrote FAIL: {said}; its lines are all ok, so the part passes by the lines)")
             return
         code = verdict["reason_code"] if verdict["reason_code"] != "NONE" else "CHECK_FAILED"
-        evidence = "; ".join(judged["not_ok"] + [f"added: {a}" for a in judged["added"]])
+        texts = {r["id"]: r["text"] for sec in numbers.values() for r in sec}     # (1.4.0) number -> its text
+        named = [f"{i} ({texts[i]}): {line.split(': ', 1)[1]}" if i in texts else line
+                 for i, line in zip(judged["not_ok_ids"], judged["not_ok"])]
+        evidence = "; ".join(named + [f"added: {a}" for a in judged["added"]])
         text = verdict["problem"].strip() if verdict["problem"].strip().upper() not in ("", "NONE") else evidence
         if evidence and evidence not in text:                    # (1.3.0) the maker always gets the failed lines
-            text = text.rstrip(". ") + f" (failed lines: {evidence[:300]})"   # (the early stop still sees a repeat)
+            text = text.rstrip(". ") + f" (failed lines: {evidence[:1200]})"  # (the early stop still sees a repeat)
         problem = text + (f" (hint: {verdict['hint']})" if verdict["hint"].strip().upper() not in ("", "NONE") else "")
         route = RC.route_for(code)
         if not self._failed_try(node_id, "check", self.checker.model, code, problem):
@@ -263,6 +282,14 @@ class TreePlanner:
             self._escalate(node_id, code, "re-splitting a leaf comes with full depth (phase 7)")
         else:
             self._escalate(node_id, code, problem)
+
+    def uncovered(self, kids: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """(1.4.0) The rules of the top node's parent rules (the design document's numbered rules) that no passed
+        child confirmed ok in its check (39.15 item 2)."""
+        covered = set()
+        for k in kids:
+            covered |= {i for i in self.store.meta(f"covered {k['id']}").split(",") if i}
+        return [r for r in RULES.parent_rules(self.store.node(TOP), self.design_text) if r["id"] not in covered]
 
     # ---------------------------------------------------------------- the whole line
     def run(self, go_on: bool = False) -> Dict[str, Any]:
@@ -323,6 +350,21 @@ class TreePlanner:
         if waiting:
             return {"result": "ESCALATED", "swaps": self.swaps,
                     "message": f"level 1 is NOT closed: {', '.join(waiting)} wait for you (see the events)."}
+        uncovered = self.uncovered(kids)                              # (1.4.0) the coverage check
+        if uncovered:
+            listing = "\n".join(f"  {r['id']}  {r['text']}" for r in uncovered)
+            self.say(f"COVERAGE: {len(uncovered)} rule(s) of the design document were confirmed by NO part:\n"
+                     f"{listing}\nA = fine, no check needed (the level closes)   R = something is missing "
+                     "(the level stays open and waits for you)")
+            ids = ", ".join(r["id"] for r in uncovered)
+            if not self.approve("coverage"):
+                self.store.log(TOP, "coverage", "ESCALATED", reason_code="NOT_COVERED", detail=f"missing: {ids}")
+                return {"result": "ESCALATED", "swaps": self.swaps,
+                        "message": f"level 1 is NOT closed: you marked rules no part covers as missing ({ids}). "
+                                   "See the events; go on with --continue when it is settled."}
+            self.store.log(TOP, "coverage", "ACCEPTED", detail=f"not covered, accepted by the user: {ids}")
+        else:
+            self.store.log(TOP, "coverage", "PASS", detail="every rule confirmed by at least one part")
         self.store.set_status(TOP, "PASSED")
         self.store.log(TOP, "level gate", "PASS", detail=f"all {len(kids)} children passed")
         deeper = [k["id"] for k in kids if k["kind"] == "branch"]

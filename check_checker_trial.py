@@ -1,6 +1,6 @@
 r"""check_checker_trial.py - self-check of checker_trial.py (the known-fault test of the tree's checker, backlog B3).
 
-VERSION 1.4.0  (2026-12-04, CR 61; 1.3.0 CR 60; 1.2.0 CR 59; 1.1.0 CR 58; 1.0.0 CR 56)
+VERSION 1.5.0  (2026-12-05, CR 75; 1.4.0 CR 61; 1.3.0 CR 60; 1.2.0 CR 59; 1.1.0 CR 58; 1.0.0 CR 56)
 
 Runs on any computer with NO Pinky, NO Gemini and NO API key, in a temporary workspace (your real data folder is
 NOT touched; your test set is only READ, if it is there). The checker is a practice-mode stand-in answering from
@@ -11,8 +11,9 @@ scripts held in this file, and the check uses its OWN made-up model profile list
      correct, false alarm, not usable: answer outside the form, a PASS that disagrees with its own items, no answer,
      an answer cut off by the reply cap or the window - any cut-off misses the bar);
      the keyword guess for the right reason; the majority per part; the bar met and not met
-  3. what is sent: the tree's checker system text, the answer form as structured output, the design document for a
-     part under the top node, the profile's settings, and seed 1, 2, 3 for the three repeats
+  3. what is sent: the tree's checker system text, the answer form narrowed to the part's numbers as structured
+     output (1.5.0), the design document's numbered rules for a part under the top node, the profile's settings,
+     and seed 1, 2, 3 for the three repeats
   4. a machine problem stops the trial: what was done is saved, the bar is not scored, the exit code says so
   5. the command line: --list sends nothing; --only and --repeats are checked; a trial that misses the bar still
      ends normally (a result, not a fault); a Gemini profile in practice mode is refused (no stand-in);
@@ -33,6 +34,12 @@ Usage (from C:\AI\Orchestrator\code):
 
 CHANGELOG
 ---------
+1.5.0  2026-12-05  CR 75: the stand-in answers use the answer form version 3 (by number: A1, C1, R0.1) and every
+                   judgement uses the part's numbers (checker_trial.numbers_for), as the trial and the tree do. On
+                   purpose changed: a PASS that skips the part's constraint, or a part whose constraints the answer
+                   does not all number, is now refused by the narrowed form itself ("outside the form"), and the
+                   form sent is the narrowed one. New: the numbered rules (not the plain design text) are in the
+                   prompt; a failed line is named by its number ("C1: ..."); the failed numbers are recorded.
 1.4.0  2026-12-04  CR 61: section 9, the code rules before the checker (escaped quote marks).
 1.3.0  2026-12-04  CR 60: section 8, a Gemini profile as the trial's checker (stand-in for Google); section 5's Gemini
                    refusal is now the practice-mode refusal.
@@ -139,10 +146,12 @@ SET = {
 
 
 def v(ok, problem="", items=None, added=None, section="acceptance"):
-    """(1.1.0) an answer in the form version 2: items go into one section (acceptance unless named)."""
-    answer = {"acceptance": [{"item": "acceptance matches the design", "ok": True}],
-              "constraints": [{"item": "no window code", "ok": True}],
-              "parent_rules": [{"item": "keeps the design's rules", "ok": ok}], "texts": [], "added": added or [],
+    """(1.5.0) an answer in the form version 3, by number (every made-up part has A1 and C1; the tiny design
+    document is one rule, R0.1): items go into one section (acceptance unless named)."""
+    answer = {"acceptance": [{"id": "A1", "ok": True, "note": ""}],
+              "constraints": [{"id": "C1", "ok": True, "note": ""}],
+              "parent_rules": [{"id": "R0.1", "ok": ok, "note": "" if ok else (problem or "not kept")}],
+              "added": added or [],
               "verdict": "PASS" if ok else "FAIL", "reason_code": "NONE" if ok else "CHECK_FAILED",
               "problem": problem, "hint": ""}
     if items is not None:
@@ -157,7 +166,7 @@ TRIAL = [
     {"model": B, "match": "check N1.1", "reply": v(False, "the design wants 3 lines")},       # F1 caught, reason
     {"model": B, "match": "check N1.2", "reply": v(True)},                                    # F2 missed
     {"model": B, "match": "check N1.1", "reply": v(True)},                                    # G1 correct
-    {"model": B, "match": "check N1.2", "reply": v(True, items=[{"item": "closes", "ok": False}])},   # G2 slip
+    {"model": B, "match": "check N1.2", "reply": v(True, items=[{"id": "A1", "ok": False, "note": "closes"}])},  # G2 slip
     {"model": B, "match": "check N1.1", "reply": v(False, "three lines are wanted")},         # F1 caught, reason
     {"model": B, "match": "check N1.2", "reply": v(False, "closes too early, at 3 s it should")},   # F2 caught
     {"model": B, "match": "check N1.1", "reply_text": "not json at all"},                     # G1 no answer
@@ -172,6 +181,16 @@ PERFECT = [
     {"model": C, "reply": v(True)}, {"model": C, "reply": v(True)},
     {"model": C, "reply": v(False, "3 lines are wanted")}, {"model": C, "reply": v(False, "it must close at 3 s")},
 ]
+
+
+def tiny_form():
+    """(1.5.0) the answer form as sent for every made-up part: narrowed to A1, C1 and R0.1."""
+    return schemas.for_ollama(schemas.check_form(["A1"], ["C1"], ["R0.1"]))
+
+
+def J(piece, answer):
+    """(1.5.0) judge an answer as the trial does: with the part's numbers."""
+    return CT.judge(piece, answer, CT.numbers_for(CT.load_set(write_set("tiny", SET)), piece))
 
 
 def write_set(name, data):
@@ -233,8 +252,8 @@ def section_8():
     tset = CT.load_set(write_set("tiny", SET))
     door, fake = gemini_door(PERFECT * 3, "gem_ok")
     res = CT.run_trial(tset, door, 3, say=lambda s: None)
-    form = schemas.for_ollama(schemas.load("check_answer"))
-    check("12 checks, every one with the answer form and its repeat's seed (1, 2, 3)",
+    form = tiny_form()
+    check("12 checks, every one with the answer form (narrowed to the part's numbers) and its repeat's seed (1, 2, 3)",
           len(fake.calls) == 12 and all(c["extra"].get("response_json_schema") == form for c in fake.calls)
           and [c["extra"].get("seed") for c in fake.calls] == [1] * 4 + [2] * 4 + [3] * 4,
           [c["extra"].get("seed") for c in fake.calls])
@@ -429,7 +448,7 @@ def main() -> int:
               outcomes == want, str(outcomes))
         notes = {(a["piece"], a["seed"]): a["note"] for a in result["answers"]}
         check("the notes say why an answer is not usable",
-              "the checker said PASS, its lines say FAIL (acceptance: closes)" in notes[("G2", 2)]
+              "the checker said PASS, its lines say FAIL (A1: closes)" in notes[("G2", 2)]
               and "no answer (BAD_JSON)" in notes[("G1", 3)] and "outside the form" in notes[("F2", 3)], str(notes))
         hits = [(a["piece"], a["seed"]) for a in result["answers"] if a["reason_hit"]]
         check("the right-reason guess: keyword found twice for F1, not for the vague answer, F2 once",
@@ -456,27 +475,33 @@ def main() -> int:
               "DOES NOT MEET the bar" in card and "[FAIL]" not in card and "FAILED" not in card
               and "ERROR" not in card and "WARNING" not in card, card[-600:])
 
-        slip_c = CT.judge(SET["pieces"][0], v(True, items=[{"item": "no window code", "ok": False}],
-                                             section="constraints"))
-        slip_a = CT.judge(SET["pieces"][0], v(True, added=["saves a file"]))
+        slip_c = J(SET["pieces"][0], v(True, items=[{"id": "C1", "ok": False, "note": "has window code"}],
+                                       section="constraints"))
+        slip_a = J(SET["pieces"][0], v(True, added=["saves a file"]))
         check("(CR 59) a PASS with a CONSTRAINT not ok, or with an ADDITION, is a FAIL by its lines (noted as a mismatch)",
-              slip_c[0] == "false alarm" and "constraints: no window code" in slip_c[1]
+              slip_c[0] == "false alarm" and "C1: has window code" in slip_c[1]
               and slip_a[0] == "false alarm" and "added: saves a file" in slip_a[1], (slip_c, slip_a))
-        empty = CT.judge(SET["pieces"][0], dict(v(True), parent_rules=[]))
+        empty = J(SET["pieces"][0], dict(v(True), parent_rules=[]))
         check("(1.1.0) an answer with no parent_rules line is outside the form (the 'what is missing' step is required)",
               empty[0] == "not usable" and "parent_rules" in empty[1], empty)
-        none_added = CT.judge(SET["pieces"][0], v(True, added=["None", "nothing added."]))
+        none_added = J(SET["pieces"][0], v(True, added=["None", "nothing added."]))
         check("(review) 'None' or 'nothing added' in added is not an addition: the PASS stands",
               none_added == ("correct", ""), none_added)
-        skipped = CT.judge(SET["pieces"][0], dict(v(True), constraints=[]))
-        check("(review) a PASS that skips the part's own constraint is not usable",
-              skipped[0] == "not usable" and "skipped some of the part's own lines: constraints (0 lines for 1" in skipped[1],
+        skipped = J(SET["pieces"][0], dict(v(True), constraints=[]))
+        check("(1.5.0) a PASS that skips the part's own constraint C1 is not usable: the narrowed form refuses it",
+              skipped[0] == "not usable" and "answer outside the form" in skipped[1] and "constraints" in skipped[1],
               skipped)
+        doubled = J(SET["pieces"][0], dict(v(True), acceptance=[{"id": "A1", "ok": True, "note": ""}] * 2))
+        check("(1.5.0) a PASS that answers A1 twice is not usable", doubled[0] == "not usable", doubled)
         big = dict(SET["pieces"][0], node=dict(SET["pieces"][0]["node"], constraints=[f"rule {i}" for i in range(12)]))
-        capped = CT.judge(big, dict(v(True), constraints=[{"item": f"rule {i}", "ok": True} for i in range(10)]))
-        check("(review) a part with more constraints than the form allows (12 > 10) can still PASS with 10 lines",
-              capped == ("correct", ""), capped)
-        bare = CT.judge(SET["pieces"][2], dict(v(False, "something"), parent_rules=[{"item": "x", "ok": True}]))
+        big_set = CT.load_set(write_set("tiny", SET))
+        all12 = CT.judge(big, dict(v(True), constraints=[{"id": f"C{i}", "ok": True, "note": ""} for i in range(1, 13)]),
+                         CT.numbers_for(big_set, big))
+        some = CT.judge(big, dict(v(True), constraints=[{"id": f"C{i}", "ok": True, "note": ""} for i in range(1, 11)]),
+                        CT.numbers_for(big_set, big))
+        check("(1.5.0) a part with 12 constraints: all 12 numbers answered can PASS; 10 of 12 is outside the form",
+              all12 == ("correct", "") and some[0] == "not usable", (all12, some))
+        bare = J(SET["pieces"][2], dict(v(False, "something"), parent_rules=[{"id": "R0.1", "ok": True, "note": ""}]))
         check("(CR 59) a FAIL with no failed line and no addition is a PASS by its lines (noted as a mismatch)",
               bare[0] == "missed" and "the checker said FAIL, its lines say PASS (every line ok and nothing added)"
               in bare[1], bare)
@@ -491,11 +516,16 @@ def main() -> int:
         seeds = [b["options"].get("seed") for b in bodies]
         check("seed 1, 2, 3 for the three repeats", seeds == [1] * 4 + [2] * 4 + [3] * 4, str(seeds))
         b0 = bodies[0]
-        check("the tree's checker system text and the check answer form (structured output)",
-              b0["messages"][0]["content"] == stations.CHECK_SYSTEM
-              and b0["format"] == schemas.for_ollama(schemas.load("check_answer")))
-        check("the design document goes with a part under the top node", "Tiny Program" in b0["messages"][1]["content"]
+        check("the tree's checker system text and the check answer form narrowed to the part's numbers",
+              b0["messages"][0]["content"] == stations.CHECK_SYSTEM and b0["format"] == tiny_form())
+        check("(1.5.0) the design document's numbered rules go with a part under the top node; the part's lines too",
+              "R0.1  Shows Hello world 3 times" in b0["messages"][1]["content"]
+              and "A1  3 lines in all" in b0["messages"][1]["content"]
+              and "C1  no window code" in b0["messages"][1]["content"]
               and "THE PART TO CHECK" in b0["messages"][1]["content"])
+        rows_failed = {(a["piece"], a["seed"]): a["failed_numbers"] for a in result["answers"]}
+        check("(1.5.0) the failed numbers are recorded with each answer (F1 seed 1: R0.1)",
+              rows_failed.get(("F1", 1)) == ["R0.1"] and rows_failed.get(("G1", 1)) == [], rows_failed)
         check("(review) the siblings are listed; the top node's placeholder acceptance is not shown as a parent rule",
               "ITS SIBLING PARTS" in b0["messages"][1]["content"] and "N1.2 TinyWindow" in b0["messages"][1]["content"]
               and "does everything the design document describes" not in b0["messages"][1]["content"],
@@ -573,18 +603,18 @@ def main() -> int:
         check("--compare with an unknown file: a plain [STOP]", rc == 1 and "[STOP] No result file" in out, out[-300:])
 
         print("7. (CR 59) --setting and the part's own names")
-        own = CT.judge(SET["pieces"][0], v(True, added=["TinyLogic.Run()", "TinyLogic.Run", "TinyLogic"]))
+        own = J(SET["pieces"][0], v(True, added=["TinyLogic.Run()", "TinyLogic.Run", "TinyLogic"]))
         check("the part's own provided method (with or without its parameters) and its own class under 'added' do "
               "not count: the PASS stands", own == ("correct", ""), own)
-        real_add = CT.judge(SET["pieces"][0], v(True, added=["TinyLogic.Run()", "saves the lines to a file"]))
+        real_add = J(SET["pieces"][0], v(True, added=["TinyLogic.Run()", "saves the lines to a file"]))
         check("a real addition next to an own name still makes it a FAIL by its lines",
               real_add[0] == "false alarm" and "saves the lines to a file" in real_add[1]
               and "TinyLogic.Run()" not in real_add[1], real_add)
         for fake in ("TinyLogic.Run(string)", "TinyLogic.Run (also saves a file)", "TinyLogic.Run(int, bool)"):
-            res = CT.judge(SET["pieces"][0], v(True, added=[fake]))
+            res = J(SET["pieces"][0], v(True, added=[fake]))
             check(f"(review) a changed parameter list or free text is still an addition: {fake}",
                   res[0] == "false alarm" and fake in res[1], res)
-        spaced = CT.judge(SET["pieces"][0], v(True, added=["tinylogic.run( )", "TinyLogic.Run."]))
+        spaced = J(SET["pieces"][0], v(True, added=["tinylogic.run( )", "TinyLogic.Run."]))
         check("(review) the own signature with other spacing or case, or a trailing dot, is not an addition",
               spaced == ("correct", ""), spaced)
         listed = (TMP / "test_profiles.json").read_bytes()

@@ -1,6 +1,6 @@
 r"""tree/stations.py - the model STATIONS of the tree: Split, Specify and Check (one small job per call).
 
-VERSION 1.3.1  (2026-12-04, CR 59; 1.3.0 CR 58; 1.2.0 CR 56; 1.1.0 CR 55; roadmap.md sections 39.4, 39.6 and 39.8)
+VERSION 1.4.0  (2026-12-05, CR 75; 1.3.1 CR 59; 1.3.0 CR 58; 1.2.0 CR 56; 1.1.0 CR 55; roadmap.md 39.4, 39.6, 39.8, 39.15)
 
 Each station builds a SMALL prompt that holds only what its job needs - its own node, the parent's contract and the
 short registry summary, never the whole project - asks for one fixed JSON form (structured output), and returns the
@@ -9,16 +9,33 @@ answer. It does not store anything and does not decide what happens next: tree/p
   split(client, parent, design_text, registry, feedback)       -> split_answer   (all children of one branch)
   specify(client, node, parent, siblings, registry, feedback, design_text)  -> specify_answer (one child)
   check(client, node, parent, design_text)                     -> check_answer   (PASS / FAIL by a DIFFERENT model)
-  read_check(answer)                                           -> what the checker's answer says, judged by CODE
+  numbered(node, parent, design_text)                          -> (1.4.0) the numbered lines the checker judges:
+                                                                  the part's A1.. and C1.., the parent's rules R..
+  read_check(answer, node, numbers)                            -> what the checker's answer says, judged by CODE
                                                                   (1.3.0; used by tree/planner.py and checker_trial.py)
   (1.1.0) design_text is given only to parts DIRECTLY under the top node (their parent is the whole program, so the
   design document is their real contract). Deeper parts keep only their parent's contract (small prompts).
+  (1.4.0) The checker gets the design document CUT INTO NUMBERED RULES by tree/rules.py (one per sentence,
+  R<chapter>.<n>), not the plain text, and answers by number.
 
 Before a call the prompt-size alarm looks at it; at STOP nothing is sent (StationRefused, PROMPT_TOO_LARGE).
 A model error (Pinky away, cut-off answer, not JSON) comes back as local_planner_client.PlannerError.
 
 CHANGELOG
 ---------
+1.4.0  2026-12-05  CR 75 (roadmap 39.15 item 1, backlog A20): THE CHECKER ANSWERS BY NUMBER. Code numbers every line
+                   it judges: the part's acceptance (A1 ..), its constraints (C1 ..) and the parent's rules (the design
+                   document cut by tree/rules.py into one rule per sentence, R<chapter>.<n>, for parts under the top
+                   node; the parent's constraints and acceptance as R1 .. deeper). The prompt shows them numbered and
+                   the checker copies no text (a copied rule was cut off at 200 characters: Gemma's G6 false alarms).
+                   The answer form (check_answer version 3) has three sections - acceptance, constraints, parent_rules
+                   - each line {id, ok, note}; the "texts" section is gone (exact texts and values are inside the
+                   numbered rules; escaped quote marks are a code rule since CR 61). Each check sends the form narrowed
+                   to the part's numbers (schemas.check_form). read_check() judges by number: every A and C number
+                   exactly once (a PASS that skips or doubles one is a slip), every R number named exists; it also
+                   returns the R numbers confirmed ok (for the coverage check, 39.15 item 2) and the failed lines as
+                   "number: note". The check prompt no longer carries the plain design document (its words are all in
+                   the numbered rules, so nothing is lost and the prompt is not doubled). Split and Specify unchanged.
 1.3.1  2026-12-04  CR 59 (B3 round 2a, read in the real answers): Gemma listed the part's OWN method and class names
                    under "added" (HelloLogic.NextLine(int), HelloWindow.Show()), which made good parts fail. When the
                    node is given, read_check() does not count an "added" entry that is just one of the part's own
@@ -62,6 +79,7 @@ import re
 from typing import Any, Dict, List, Optional
 
 from engine import schemas, prompt_size
+from tree import rules as RULES
 
 
 class StationRefused(Exception):
@@ -85,22 +103,24 @@ SPECIFY_SYSTEM = (
     "the part is one class with a few small methods, else 'branch'. Answer only in the JSON form you are given.")
 
 CHECK_SYSTEM = (
-    "You are the CHECKER of a software assembly line. You did not make this part. The part must match its PARENT; "
-    "when the design document is given, it is the parent's content. Fill in the form in this order. "
-    "1. acceptance: each of the part's acceptance items; ok is true only if it agrees with the parent. "
-    "2. constraints: each of the part's constraints; ok is true only if it agrees with the parent. "
-    "3. parent_rules: each rule of the parent that touches what this part provides and that no sibling part takes "
-    "care of (every number, limit, text, time and behaviour); ok is true only if the part keeps it exactly. Nothing "
-    "may be left out or changed. "
-    "4. texts: each exact text or value the part names; ok is true only if it is character for character what the "
-    "parent says (the same value in other units, such as 1000 ms for 1 s, matches). "
-    "5. added: every feature or behaviour the part adds that the parent does not ask for. The part's own provided "
-    "methods and classes are never an addition: do not list them; leave it empty if there is none. "
+    "You are the CHECKER of a software assembly line. You did not make this part. The part must match its PARENT'S "
+    "RULES, which are numbered (R...). The part's own lines are numbered too: acceptance A1, A2 ..., constraints C1, "
+    "C2 .... ANSWER BY NUMBER ONLY: never copy a rule or a line. Fill in the form in this order. "
+    "1. acceptance: every A number once; ok is true only if that line agrees with the parent's rules. "
+    "2. constraints: every C number once; ok is true only if it agrees with the parent's rules. "
+    "3. parent_rules: each R number that touches what this part provides and that no sibling part takes care of; ok "
+    "is true only if the part keeps that rule exactly - nothing left out or changed. Every exact text or value (a "
+    "number, a time, a text in quote marks) must be character for character the same; the same value in other units, "
+    "such as 1000 ms for 1 s, matches. "
+    "For a line that is not ok, write a short note in your own words saying what is wrong; for an ok line leave the "
+    "note empty. "
+    "4. added: every feature or behaviour the part adds that the parent's rules do not ask for. The part's own "
+    "provided methods and classes are never an addition: do not list them; leave it empty if there is none. "
     "Then the verdict: PASS only if every line is ok and nothing is added; otherwise FAIL. A FAIL must be shown in "
-    "the lines above: mark the line that is not ok. Give the reason code, the problem in one sentence and, if you "
-    "can, a short hint. Answer only in the JSON form you are given.")
+    "the lines above: mark the line that is not ok. Give the reason code, the problem in one sentence (name the "
+    "numbers) and, if you can, a short hint. Answer only in the JSON form you are given.")
 
-CHECK_SECTIONS = ("acceptance", "constraints", "parent_rules", "texts")    # (1.3.0) the lines with ok true/false
+CHECK_SECTIONS = ("acceptance", "constraints", "parent_rules")    # (1.4.0) the lines {id, ok, note}, by number
 
 
 def _contract(node: Dict[str, Any]) -> str:
@@ -109,11 +129,13 @@ def _contract(node: Dict[str, Any]) -> str:
             f"needs: {'; '.join(c['needs']) or '(nothing)'}")
 
 
-def _ask(client, system: str, prompt: str, purpose: str, form_name: str) -> Any:
+def _ask(client, system: str, prompt: str, purpose: str, form: Any) -> Any:
+    """form: a form's name, or (1.4.0) the form itself (the check form narrowed to one part)."""
     alarm = prompt_size.check_prompt(system, prompt, purpose)
     if alarm.level == prompt_size.LEVEL_STOP:
         raise StationRefused("PROMPT_TOO_LARGE", alarm.message)
-    return client.generate_json(system, prompt, purpose=purpose, form=schemas.load(form_name))
+    return client.generate_json(system, prompt, purpose=purpose,
+                                form=schemas.load(form) if isinstance(form, str) else form)
 
 
 def split(client, parent: Dict[str, Any], design_text: str, registry: str, feedback: List[str] = ()) -> Any:
@@ -153,31 +175,40 @@ def specify(client, node: Dict[str, Any], parent: Dict[str, Any], siblings: List
     return _ask(client, SPECIFY_SYSTEM, "\n\n".join(parts), f"specify {node['id']}", "specify_answer")
 
 
-def _parent_rules(parent: Dict[str, Any], design_text: str = "") -> str:
-    """(1.3.0) The parent's own constraints and acceptance: the rules a child must keep (values flow down). Not for
-    the top node when the design document is shown: its acceptance is only a placeholder ("the program does
-    everything...") that no single part does (independent review before CR 58)."""
-    if design_text and int(parent.get("level", 0)) == 0:
-        return ""
-    lines = []
-    if parent.get("constraints"):
-        lines.append("its constraints: " + "; ".join(parent["constraints"]))
-    if parent.get("acceptance"):
-        lines.append("its acceptance: " + "; ".join(parent["acceptance"]))
-    return ("\n" + "\n".join(lines)) if lines else ""
+def numbered(node: Dict[str, Any], parent: Dict[str, Any], design_text: str = "") -> Dict[str, List[Dict[str, Any]]]:
+    """(1.4.0) The numbered lines the checker judges, by section: the part's acceptance (A1 ..), its constraints
+    (C1 ..) and the parent's rules (tree/rules.parent_rules: the design document's rules under the top node, the
+    parent's own constraints and acceptance deeper)."""
+    return {"acceptance": RULES.item_rules(node.get("acceptance") or [], "A"),
+            "constraints": RULES.item_rules(node.get("constraints") or [], "C"),
+            "parent_rules": RULES.parent_rules(parent, design_text)}
+
+
+def form_for(numbers: Dict[str, List[Dict[str, Any]]]) -> Dict[str, Any]:
+    """(1.4.0) The check form narrowed to these numbers."""
+    return schemas.check_form(RULES.ids(numbers["acceptance"]), RULES.ids(numbers["constraints"]),
+                              RULES.ids(numbers["parent_rules"]))
 
 
 def check(client, node: Dict[str, Any], parent: Dict[str, Any], design_text: str = "",
           siblings: List[Dict[str, Any]] = ()) -> Any:
-    shown = {k: node[k] for k in ("id", "kind", "purpose", "contract", "constraints", "acceptance", "owned_classes")}
+    numbers = numbered(node, parent, design_text)
+    shown = {k: node[k] for k in ("id", "kind", "purpose", "contract", "owned_classes")}
     sib = "\n".join(f"- {s['id']} {s.get('name', '')}: {s['purpose']} Provides: "
                     f"{'; '.join(s['contract']['provides']) or '(nothing)'}"
                     for s in siblings if s["id"] != node["id"]) or "(none)"
-    parts = [f"THE PARENT {parent['id']} - {parent['purpose']}\n{_contract(parent)}{_parent_rules(parent, design_text)}"] + \
-        _design(parent, design_text) + ["ITS SIBLING PARTS (they take care of their own rules):\n" + sib] + [
+    where = ("the design document, cut into one numbered rule per sentence, under its own headings"
+             if design_text and int(parent.get("level", 0)) == 0 else "its constraints and acceptance, numbered")
+    rules_text = RULES.show(numbers["parent_rules"]) or "(none)"
+    parts = [f"THE PARENT {parent['id']} - {parent['purpose']}\n{_contract(parent)}",
+             f"THE PARENT'S RULES ({where}):\n{rules_text}",
+             "ITS SIBLING PARTS (they take care of their own rules):\n" + sib,
              "THE PART TO CHECK (JSON):\n" + json.dumps(shown, ensure_ascii=False, indent=1),
-             "Fill in every section of the form, step by step, then give the verdict. Now check " + node["id"] + "."]
-    return _ask(client, CHECK_SYSTEM, "\n\n".join(parts), f"check {node['id']}", "check_answer")
+             "ITS ACCEPTANCE:\n" + (RULES.show(numbers["acceptance"]) or "(none)"),
+             "ITS CONSTRAINTS:\n" + (RULES.show(numbers["constraints"]) or "(none)"),
+             "Fill in every section of the form, step by step, BY NUMBER, then give the verdict. Now check "
+             + node["id"] + "."]
+    return _ask(client, CHECK_SYSTEM, "\n\n".join(parts), f"check {node['id']}", form_for(numbers))
 
 
 def _sig(text: str) -> str:
@@ -201,33 +232,55 @@ NOTHING_ADDED = {"none", "nothing", "n/a", "na", "no", "-", "no additions", "not
                  "no addition", "nothing is added"}
 
 
-def read_check(answer: Any, node: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """(1.3.0; 1.3.1) What a checker's answer says, judged by CODE (the one place for this rule).
-    (1.3.1) THE VERDICT IS TAKEN FROM THE LINES, not from the checker's own last word: FAIL when a line is not ok
-    or something real is added, else PASS. The checker's own verdict is kept as model_verdict; when the two differ,
-    mismatch is True and 'why' says so (round 2a: Gemma failed good parts for reasons it never marked in a line).
-    Returns {usable, verdict, model_verdict, mismatch, why, not_ok, added}. usable False = the answer is outside the
-    form, or (when the node is given) a PASS by the lines that skipped some of the part's own acceptance items or
-    constraints - incomplete evidence, a checker slip. not_ok = the lines (with their section) that are not ok;
-    added = real additions ("none", "nothing", "n/a" and the part's own names do not count)."""
-    bad = schemas.validate(answer, schemas.load("check_answer"))
+def read_check(answer: Any, node: Optional[Dict[str, Any]] = None,
+               numbers: Optional[Dict[str, List[Dict[str, Any]]]] = None) -> Dict[str, Any]:
+    """(1.3.0; 1.3.1; 1.4.0) What a checker's answer says, judged by CODE (the one place for this rule).
+    THE VERDICT IS TAKEN FROM THE LINES, not from the checker's own last word: FAIL when a line is not ok or
+    something real is added, else PASS. The checker's own verdict is kept as model_verdict; when the two differ,
+    mismatch is True and 'why' says so.
+    (1.4.0) numbers = numbered(node, parent, design_text): the answer is checked against the form narrowed to them,
+    and a PASS by the lines is a slip (usable False, incomplete evidence) when it skips or doubles one of the part's
+    own A or C numbers, or names an R number twice. Without numbers only the plain form is checked.
+    Returns {usable, verdict, model_verdict, mismatch, why, not_ok, not_ok_ids, added, ok_rules}: not_ok = the
+    failed lines as "number: note"; not_ok_ids = their numbers; added = real additions ("none", "nothing", "n/a" and
+    the part's own names do not count); ok_rules = the R numbers this answer confirms ok (39.15 item 2, coverage)."""
+    form = form_for(numbers) if numbers is not None else schemas.load("check_answer")
+    bad = schemas.validate(answer, form)
     if bad:
         return {"usable": False, "verdict": None, "model_verdict": None, "mismatch": False,
-                "why": "answer outside the form: " + "; ".join(bad), "not_ok": [], "added": []}
-    not_ok = [f"{sec}: {line['item']}" for sec in CHECK_SECTIONS for line in answer[sec] if not line["ok"]]
+                "why": "answer outside the form: " + "; ".join(bad), "not_ok": [], "not_ok_ids": [], "added": [],
+                "ok_rules": []}
+    lines = [line for sec in CHECK_SECTIONS for line in answer[sec]]
+    not_ok = [f"{line['id']}: {line['note'].strip() or 'not ok (no note)'}" for line in lines if not line["ok"]]
+    not_ok_ids = [line["id"] for line in lines if not line["ok"]]
     added = [a for a in answer["added"] if a.strip().strip(".").lower() not in NOTHING_ADDED
              and not (node is not None and _own_name(a, node))]
     verdict = "FAIL" if (not_ok or added) else "PASS"
+    ok_rules = []
+    for line in answer["parent_rules"]:
+        if line["ok"] and line["id"] not in ok_rules:
+            ok_rules.append(line["id"])
     out = {"usable": True, "verdict": verdict, "model_verdict": answer["verdict"],
-           "mismatch": answer["verdict"] != verdict, "why": "", "not_ok": not_ok, "added": added}
-    if verdict == "PASS" and node is not None:
-        form = schemas.load("check_answer")["properties"]
-        need = {sec: min(len(node.get(sec) or []), int(form[sec].get("maxItems", 10 ** 6)))     # never more than the
-                for sec in ("acceptance", "constraints")}                                      # form allows
-        skipped = [f"{sec} ({len(answer[sec])} lines for {need[sec]} in the part)"
-                   for sec in ("acceptance", "constraints") if len(answer[sec]) < need[sec]]
-        if skipped:
-            return dict(out, usable=False, why="it skipped some of the part's own lines: " + "; ".join(skipped))
+           "mismatch": answer["verdict"] != verdict, "why": "", "not_ok": not_ok, "not_ok_ids": not_ok_ids,
+           "added": added, "ok_rules": ok_rules}
+    if verdict == "PASS" and numbers is not None:
+        slips = []
+        for sec in ("acceptance", "constraints"):
+            got = [line["id"] for line in answer[sec]]
+            want = RULES.ids(numbers[sec])
+            missing = [i for i in want if i not in got]
+            doubled = sorted({i for i in got if got.count(i) > 1})
+            if missing:
+                slips.append(f"{sec}: {', '.join(missing)} not answered")
+            if doubled:
+                slips.append(f"{sec}: {', '.join(doubled)} answered twice")
+        got_r = [line["id"] for line in answer["parent_rules"]]
+        doubled_r = sorted({i for i in got_r if got_r.count(i) > 1})
+        if doubled_r:
+            slips.append(f"parent_rules: {', '.join(doubled_r)} answered twice")
+        if slips:
+            return dict(out, usable=False, ok_rules=[],
+                        why="it skipped or doubled some of its numbers: " + "; ".join(slips))
     if out["mismatch"]:
         evidence = "; ".join(not_ok + [f"added: {a}" for a in added]) or "every line ok and nothing added"
         out["why"] = f"the checker said {answer['verdict']}, its lines say {verdict} ({evidence})"
