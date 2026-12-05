@@ -1,6 +1,6 @@
 r"""check_tree_two_level.py - self-check of the tree storage (phase 3) and the two-level planning line (phase 4).
 
-VERSION 1.3.0  (2026-12-05, CR 75; 1.2.3 CR 63; 1.2.2 CR 61; 1.2.1 CR 59; 1.2.0 CR 58; 1.1.0 CR 55 after CR 53; roadmap 39)
+VERSION 1.4.0  (2026-12-05, CR 76; 1.3.0 CR 75; 1.2.3 CR 63; 1.2.2 CR 61; 1.2.1 CR 59; 1.2.0 CR 58; 1.1.0 CR 55; roadmap 39)
 
 Runs on any computer with NO Pinky, NO Gemini and NO API key, in a temporary workspace (your real database,
 projects and data\practice are NOT touched). The models are practice-mode stand-ins answering from scripts held in
@@ -36,6 +36,10 @@ Usage (from C:\AI\Orchestrator\code):
 
 CHANGELOG
 ---------
+1.4.0  2026-12-05  CR 76: the checker's stand-in answers use the answer form version 4: every line copies the text of
+                   its numbered line (the part's own acceptance items and constraint, the rules of
+                   data\DD\alphabet_adder.md as tree/rules.py cuts them). New (1 check): in the planner, a checker
+                   answer with a wrong copy is a counted slip (BAD_FORM) and the part is checked again (61 checks).
 1.3.0  2026-12-05  CR 75: the checker's stand-in answers use the answer form version 3, BY NUMBER: each answer holds
                    exactly the numbers of the part it checks (N1.1: A1-A5; N1.2: A1-A5 and C1, later A1-A6; N1.3: A1)
                    and the R numbers of data\DD\alphabet_adder.md cut by tree/rules.py (the golden run's three parts
@@ -135,26 +139,33 @@ COVERS = "the logic, the window and the entry point together are the whole progr
 
 def spec(part, acceptance, owned=None, kind="leaf"):
     return {"kind": kind, "purpose": part["purpose"], "provides": part["provides"], "needs": part["needs"],
-            "constraints": ["no numbers are written to the event log"] if part is WINDOW else [],
+            "constraints": list(WINDOW_CON) if part is WINDOW else [],
             "acceptance": acceptance, "owned_classes": owned or part["owned_classes"]}
 
 
-def lines(letter, n, last_ok=True, note=""):
-    """(1.3.0) the answer lines A1..An (or C1..Cn), every one ok except perhaps the last (with a short note)."""
-    return [{"id": f"{letter}{i}", "ok": True if i < n else last_ok,
+def lines(letter, texts, last_ok=True, note=""):
+    """(1.4.0) the answer lines A1..An (or C1..Cn) with their texts copied, every one ok except perhaps the last
+    (with a short note)."""
+    n = len(texts)
+    return [{"id": f"{letter}{i}", "text": texts[i - 1], "ok": True if i < n else last_ok,
              "note": "" if (i < n or last_ok) else (note or "not ok")} for i in range(1, n + 1)]
 
 
-def verdict(ok, code="NONE", problem="", hint="", acc=5, con=0, rules=None, note="the 5 s close is missing"):
-    """(1.3.0) a checker answer by number for a part with `acc` acceptance items and `con` constraints, confirming
-    the R numbers `rules` (default: the first rule only); a FAIL marks the last acceptance line with `note`."""
+def verdict(ok, code="NONE", problem="", hint="", part="logic", rules=None, note="the 5 s close is missing"):
+    """(1.4.0) a checker answer by number, every line's text copied, for one of the made-up parts (logic, window,
+    window_fixed, program), confirming the R numbers `rules` (default: the first rule only); a FAIL marks the last
+    acceptance line with `note`."""
+    acc, con = PART_LINES[part]
     return {"verdict": "PASS" if ok else "FAIL", "reason_code": code,
             "acceptance": lines("A", acc, ok, note), "constraints": lines("C", con),
-            "parent_rules": [{"id": r, "ok": True, "note": ""} for r in (rules if rules is not None else ALL_R[:1])],
+            "parent_rules": [{"id": r, "text": RULE_TEXT[r], "ok": True, "note": ""}
+                             for r in (rules if rules is not None else ALL_R[:1])],
             "added": [], "problem": problem, "hint": hint}
 
 
-ALL_R = RULES.ids(RULES.cut((REAL_DATA / "DD" / "alphabet_adder.md").read_text(encoding="utf-8")))  # (1.3.0)
+_RULES = RULES.cut((REAL_DATA / "DD" / "alphabet_adder.md").read_text(encoding="utf-8"))      # (1.3.0; 1.4.0)
+ALL_R = RULES.ids(_RULES)
+RULE_TEXT = {r["id"]: r["text"] for r in _RULES}
 _third = max(1, len(ALL_R) // 3)
 R_LOGIC, R_WINDOW, R_PROGRAM = ALL_R[:_third], ALL_R[_third:2 * _third], ALL_R[2 * _third:]   # together: all of them
 
@@ -166,6 +177,9 @@ WINDOW_ACC = ["title Alphabet Adder, about 800 by 800", "letters 0.25 s apart, l
               "writes the 9 event lines in order"]
 WINDOW_ACC_FIXED = WINDOW_ACC + ["closes itself exactly 5 s after RESULT SHOWN"]
 PROGRAM_ACC = ["Main opens AlphabetWindow and returns when it closes"]
+WINDOW_CON = ["no numbers are written to the event log"]                     # the constraint spec() gives the window
+PART_LINES = {"logic": (LOGIC_ACC, []), "window": (WINDOW_ACC, WINDOW_CON),          # (1.4.0) each part's own lines
+              "window_fixed": (WINDOW_ACC_FIXED, WINDOW_CON), "program": (PROGRAM_ACC, [])}
 WINDOW_PROBLEM = "the acceptance does not say the window closes 5 seconds after the result"
 
 GOLDEN = [
@@ -181,11 +195,11 @@ GOLDEN = [
     # the checker: N1.2 fails
     {"model": G, "match": "check N1.1", "reply": verdict(True, rules=R_LOGIC)},
     {"model": G, "match": "check N1.2", "reply": verdict(False, "CHECK_FAILED", WINDOW_PROBLEM, "add the 5 s close",
-                                                         con=1, rules=R_WINDOW)},
-    {"model": G, "match": "check N1.3", "reply": verdict(True, acc=1, rules=R_PROGRAM)},
+                                                         part="window", rules=R_WINDOW)},
+    {"model": G, "match": "check N1.3", "reply": verdict(True, part="program", rules=R_PROGRAM)},
     # Qwen redoes N1.2 with the problem; Gemma passes it
     {"model": Q, "match": "5 seconds", "reply": spec(WINDOW, WINDOW_ACC_FIXED)},
-    {"model": G, "match": "check N1.2", "reply": verdict(True, acc=6, con=1, rules=R_WINDOW)},
+    {"model": G, "match": "check N1.2", "reply": verdict(True, part="window_fixed", rules=R_WINDOW)},
 ]
 
 
@@ -371,7 +385,7 @@ def main() -> int:
         same = GOLDEN[1:2] + [GOLDEN[3], GOLDEN[4], GOLDEN[5], GOLDEN[6], GOLDEN[7], GOLDEN[8],
                                {"model": Q, "match": "5 seconds", "reply": spec(WINDOW, WINDOW_ACC)},
                                {"model": G, "match": "check N1.2", "reply": verdict(False, "CHECK_FAILED",
-                                                                                    WINDOW_PROBLEM + ".", "", con=1)}]
+                                                                                    WINDOW_PROBLEM + ".", "", part="window")}]
         script("same", same)
         tp, store, said = planner("aa_same")
         res = quiet(tp.run)
@@ -385,9 +399,9 @@ def main() -> int:
         # (CR 59; 1.3.0) a checker PASS that answers one of the part's numbers twice (and so leaves one out) is a
         # counted slip, then checked again (a plain skip is refused by the narrowed form itself)
         bad_pass = {"model": G, "match": "check N1.1",
-                    "reply": dict(verdict(True, rules=R_LOGIC), acceptance=lines("A", 4) + lines("A", 1))}
+                    "reply": dict(verdict(True, rules=R_LOGIC), acceptance=lines("A", LOGIC_ACC[:4]) + lines("A", LOGIC_ACC[:1]))}
         script("slip", GOLDEN[1:2] + [GOLDEN[3], GOLDEN[4], GOLDEN[5], bad_pass,
-                                      {"model": G, "match": "check N1.2", "reply": verdict(True, con=1, rules=R_WINDOW)},
+                                      {"model": G, "match": "check N1.2", "reply": verdict(True, part="window", rules=R_WINDOW)},
                                       GOLDEN[8], GOLDEN[6]])
         tp, store, said = planner("aa_slip")
         res = quiet(tp.run)
@@ -399,16 +413,16 @@ def main() -> int:
         # (CR 59, review) the verdict of the LINES in the planner: (c) a FAIL with every line ok PASSES, noted;
         # (a) a PASS with a line not ok FAILS as CHECK_FAILED and the maker gets the failed line; (b) hint NONE dropped
         overruled = dict(verdict(False, "NONE", "the part adds the methods NextLetter and Sum", "NONE", rules=R_LOGIC),
-                         acceptance=lines("A", 5))
-        lines_fail = dict(verdict(True, "NONE", "", "NONE", con=1, rules=R_WINDOW),
-                          acceptance=lines("A", 5, False, "the 9 lines are not named"))
+                         acceptance=lines("A", LOGIC_ACC))
+        lines_fail = dict(verdict(True, "NONE", "", "NONE", part="window", rules=R_WINDOW),
+                          acceptance=lines("A", WINDOW_ACC, False, "the 9 lines are not named"))
         script("by_lines", [GOLDEN[1], GOLDEN[3], GOLDEN[4], GOLDEN[5],
                             {"model": G, "match": "check N1.1", "reply": overruled},
                             {"model": G, "match": "check N1.2", "reply": lines_fail},
-                            {"model": G, "match": "check N1.3", "reply": verdict(True, acc=1, rules=R_PROGRAM)},
+                            {"model": G, "match": "check N1.3", "reply": verdict(True, part="program", rules=R_PROGRAM)},
                             {"model": Q, "match": "A5 (writes the 9 event lines in order): the 9 lines are not named",
                              "reply": spec(WINDOW, WINDOW_ACC_FIXED)},
-                            {"model": G, "match": "check N1.2", "reply": verdict(True, acc=6, con=1, rules=R_WINDOW)}])
+                            {"model": G, "match": "check N1.2", "reply": verdict(True, part="window_fixed", rules=R_WINDOW)}])
         tp, store, said = planner("aa_by_lines")
         res = quiet(tp.run)
         evs = store.events()
@@ -436,8 +450,26 @@ def main() -> int:
               res["result"] == "ESCALATED" and res2["result"] == "ESCALATED" and store.row("N1")["status"] == "ESCALATED",
               (res, res2))
 
+        # (1.4.0) a wrong copy in a checker answer: a counted slip (BAD_FORM), the part is checked again
+        wrong_copy = {"model": G, "match": "check N1.1",
+                      "reply": dict(verdict(True, rules=R_LOGIC),
+                                    parent_rules=[{"id": R_LOGIC[0], "text": RULE_TEXT[R_LOGIC[0]][:10], "ok": True,
+                                                   "note": ""}])}
+        script("copy", GOLDEN[1:2] + [GOLDEN[3], GOLDEN[4], GOLDEN[5], wrong_copy,
+                                      {"model": G, "match": "check N1.2", "reply": verdict(True, part="window",
+                                                                                           rules=R_WINDOW)},
+                                      GOLDEN[8], GOLDEN[6]])
+        tp, store, said = planner("aa_copy")
+        res = quiet(tp.run)
+        evc = [e for e in store.events() if e["node"] == "N1.1" and e["station"] == "check"]
+        check("(1.4.0) a checker answer with a cut copy of a rule is a counted slip (BAD_FORM, the copy named), "
+              "checked again, then PASSED", res["result"] == "PASSED" and store.row("N1.1")["tries"] == 1
+              and evc and evc[0]["reason_code"] == "BAD_FORM" and "copied text is not the line's text" in evc[0]["detail"]
+              and PL.current().left() == 0, (res, [(e["outcome"], e["reason_code"]) for e in evc]))
+
         # (1.3.0) the coverage check: the parts confirm only part of the rules
-        thin = [dict(a, reply=dict(a["reply"], parent_rules=[{"id": ALL_R[0], "ok": True, "note": ""}]))
+        thin = [dict(a, reply=dict(a["reply"], parent_rules=[{"id": ALL_R[0], "text": RULE_TEXT[ALL_R[0]], "ok": True,
+                                                                        "note": ""}]))
                 if a.get("model") == G and a["reply"]["verdict"] == "PASS" else a for a in GOLDEN]
         script("thin_ok", thin)
         tp, store, said = planner("aa_thin_ok", approve=lambda t: True)
@@ -465,7 +497,7 @@ def main() -> int:
               and store.row("N1.2")["status"] == "NEW" and store.row("N1.2")["tries"] == 0, res)
         check("without --continue the next run is refused", quiet(planner("aa_stop")[0].run)["result"] == "EXISTS")
         script("stop2", [GOLDEN[4], GOLDEN[5], GOLDEN[6],
-                         {"model": G, "match": "check N1.2", "reply": verdict(True, con=1, rules=R_WINDOW)},
+                         {"model": G, "match": "check N1.2", "reply": verdict(True, part="window", rules=R_WINDOW)},
                          GOLDEN[8]])
         res = quiet(planner("aa_stop")[0].run, go_on=True)
         check("with --continue it finishes without a new split (5 answers used, result PASSED)",

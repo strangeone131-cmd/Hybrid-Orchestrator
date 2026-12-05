@@ -1,6 +1,6 @@
 r"""tree/stations.py - the model STATIONS of the tree: Split, Specify and Check (one small job per call).
 
-VERSION 1.4.0  (2026-12-05, CR 75; 1.3.1 CR 59; 1.3.0 CR 58; 1.2.0 CR 56; 1.1.0 CR 55; roadmap.md 39.4, 39.6, 39.8, 39.15)
+VERSION 1.5.0  (2026-12-05, CR 76; 1.4.0 CR 75; 1.3.1 CR 59; 1.3.0 CR 58; 1.2.0 CR 56; 1.1.0 CR 55; roadmap 39.4-39.15)
 
 Each station builds a SMALL prompt that holds only what its job needs - its own node, the parent's contract and the
 short registry summary, never the whole project - asks for one fixed JSON form (structured output), and returns the
@@ -23,6 +23,15 @@ A model error (Pinky away, cut-off answer, not JSON) comes back as local_planner
 
 CHANGELOG
 ---------
+1.5.0  2026-12-05  CR 76 (the B3 rerun of CR 75, 16:12-16:22: no false alarm any more, but F2, F4 and F6 missed 3 of 3 -
+                   Gemma named the right R numbers and ticked them ok WITHOUT comparing; the same Gemma caught them on
+                   2026-12-04 when it copied each rule's text). The user's idea (16:32-16:37: make the checker prove it
+                   read the rule, checked by the computer): every answer line is {id, text, ok, note} - the checker
+                   COPIES the line's whole text (answer form version 4, up to 1000 characters, so nothing is cut off)
+                   BEFORE it judges, and read_check() checks every copy against the real numbered line (spaces and
+                   line breaks aside; a leading copy of the number itself is allowed). A copy that differs - shortened,
+                   cut, changed, or another line's text - makes the answer not usable (a counted slip), whatever its
+                   verdict. The numbers stay (coverage check, feedback by number).
 1.4.0  2026-12-05  CR 75 (roadmap 39.15 item 1, backlog A20): THE CHECKER ANSWERS BY NUMBER. Code numbers every line
                    it judges: the part's acceptance (A1 ..), its constraints (C1 ..) and the parent's rules (the design
                    document cut by tree/rules.py into one rule per sentence, R<chapter>.<n>, for parts under the top
@@ -105,7 +114,8 @@ SPECIFY_SYSTEM = (
 CHECK_SYSTEM = (
     "You are the CHECKER of a software assembly line. You did not make this part. The part must match its PARENT'S "
     "RULES, which are numbered (R...). The part's own lines are numbered too: acceptance A1, A2 ..., constraints C1, "
-    "C2 .... ANSWER BY NUMBER ONLY: never copy a rule or a line. Fill in the form in this order. "
+    "C2 .... For EVERY line you judge: write its number, then COPY ITS WHOLE TEXT exactly as it is given above, every "
+    "character, then compare it with the part, then decide ok. Fill in the form in this order. "
     "1. acceptance: every A number once; ok is true only if that line agrees with the parent's rules. "
     "2. constraints: every C number once; ok is true only if it agrees with the parent's rules. "
     "3. parent_rules: each R number that touches what this part provides and that no sibling part takes care of; ok "
@@ -113,14 +123,39 @@ CHECK_SYSTEM = (
     "number, a time, a text in quote marks) must be character for character the same; the same value in other units, "
     "such as 1000 ms for 1 s, matches. "
     "For a line that is not ok, write a short note in your own words saying what is wrong; for an ok line leave the "
-    "note empty. "
+    "note empty. A copied text that is shortened or changed makes your whole answer unusable. "
     "4. added: every feature or behaviour the part adds that the parent's rules do not ask for. The part's own "
     "provided methods and classes are never an addition: do not list them; leave it empty if there is none. "
     "Then the verdict: PASS only if every line is ok and nothing is added; otherwise FAIL. A FAIL must be shown in "
     "the lines above: mark the line that is not ok. Give the reason code, the problem in one sentence (name the "
     "numbers) and, if you can, a short hint. Answer only in the JSON form you are given.")
 
-CHECK_SECTIONS = ("acceptance", "constraints", "parent_rules")    # (1.4.0) the lines {id, ok, note}, by number
+CHECK_SECTIONS = ("acceptance", "constraints", "parent_rules")    # (1.4.0) the lines by number; (1.5.0) {id, text, ok, note}
+
+
+def _plain(text: str, number: str = "") -> str:
+    """(1.5.0) A text for the copy check: spaces and line breaks collapsed; a leading copy of the line's own number
+    ("R3.4", "R3.4:", "R3.4 -") dropped."""
+    t = " ".join(str(text).split())
+    if number:
+        t = re.sub(r"^" + re.escape(number) + r"\s*[:.)\-]?\s*", "", t)
+    return t
+
+
+def copy_slips(answer: Dict[str, Any], numbers: Dict[str, List[Dict[str, Any]]]) -> List[str]:
+    """(1.5.0) Every answer line whose copied text is not the real text of its numbered line, as plain lines."""
+    real = {r["id"]: _plain(r["text"]) for sec in numbers.values() for r in sec}
+    out = []
+    for sec in CHECK_SECTIONS:
+        for line in answer.get(sec) or []:
+            want = real.get(line.get("id"))
+            if want is None:
+                continue                                    # an unknown number is refused by the form already
+            got = _plain(line.get("text", ""), line["id"])
+            if got != want:
+                short = got[:60] + ("..." if len(got) > 60 else "")
+                out.append(f"{line['id']}: the copied text is not the line's text (copied: '{short}')")
+    return out
 
 
 def _contract(node: Dict[str, Any]) -> str:
@@ -241,6 +276,8 @@ def read_check(answer: Any, node: Optional[Dict[str, Any]] = None,
     (1.4.0) numbers = numbered(node, parent, design_text): the answer is checked against the form narrowed to them,
     and a PASS by the lines is a slip (usable False, incomplete evidence) when it skips or doubles one of the part's
     own A or C numbers, or names an R number twice. Without numbers only the plain form is checked.
+    (1.5.0) With numbers, every line's copied text must be the real text of its numbered line (copy_slips); one
+    wrong copy makes the whole answer not usable (a slip), PASS or FAIL - the copy is the proof the line was read.
     Returns {usable, verdict, model_verdict, mismatch, why, not_ok, not_ok_ids, added, ok_rules}: not_ok = the
     failed lines as "number: note"; not_ok_ids = their numbers; added = real additions ("none", "nothing", "n/a" and
     the part's own names do not count); ok_rules = the R numbers this answer confirms ok (39.15 item 2, coverage)."""
@@ -250,6 +287,12 @@ def read_check(answer: Any, node: Optional[Dict[str, Any]] = None,
         return {"usable": False, "verdict": None, "model_verdict": None, "mismatch": False,
                 "why": "answer outside the form: " + "; ".join(bad), "not_ok": [], "not_ok_ids": [], "added": [],
                 "ok_rules": []}
+    if numbers is not None:                                          # (1.5.0) the proof of reading
+        wrong = copy_slips(answer, numbers)
+        if wrong:
+            return {"usable": False, "verdict": None, "model_verdict": answer["verdict"], "mismatch": False,
+                    "why": "a copied line is wrong: " + "; ".join(wrong), "not_ok": [], "not_ok_ids": [],
+                    "added": [], "ok_rules": []}
     lines = [line for sec in CHECK_SECTIONS for line in answer[sec]]
     not_ok = [f"{line['id']}: {line['note'].strip() or 'not ok (no note)'}" for line in lines if not line["ok"]]
     not_ok_ids = [line["id"] for line in lines if not line["ok"]]

@@ -1,6 +1,6 @@
 r"""engine/schemas - the FIXED JSON ANSWER FORMS of the tree redesign (structure only; never data).
 
-VERSION 1.1.0  (2026-12-05, CR 75; 1.0.1 CR 58; 1.0.0 CR 55; roadmap.md sections 39.3, 39.4, 39.6, 39.8, 39.15)
+VERSION 1.1.1  (2026-12-05, CR 76; 1.1.0 CR 75; 1.0.1 CR 58; 1.0.0 CR 55; roadmap.md 39.3, 39.4, 39.6, 39.8, 39.15)
 
 What it is
   Each .json file in this folder is one FORM: the exact shape an answer must have. The same form does two jobs:
@@ -15,7 +15,9 @@ What it is
   specify_answer.json  the SPECIFY station's answer: one child filled in (39.4)
   check_answer.json    the CHECKER's answer for one piece (39.6); (CR 75) version 3: the checker answers BY NUMBER
                        (A1.., C1.., R<chapter>.<n>) in three sections (acceptance, constraints, parent_rules), then
-                       added, the verdict, reason code, problem and hint; no rule text is copied (39.15 item 1)
+                       added, the verdict, reason code, problem and hint (39.15 item 1); (CR 76) version 4: each line
+                       is {id, text, ok, note} - the line's whole text is copied before it is judged (up to 1000
+                       characters) and code checks the copy (tree/stations.read_check)
 
   load(name)            -> the form as a dict
   validate(answer, form) -> a list of plain problems ([] = the answer fits the form)
@@ -28,6 +30,8 @@ What it is
 
 CHANGELOG
 ---------
+1.1.1  2026-12-05  CR 76: text only - the description of check_answer.json (now version 4). check_form() keeps the new
+                   "text" field as it is (only the numbers are narrowed). No change in what the code does.
 1.1.0  2026-12-05  CR 75: check_answer.json version 3 (answers by number, no "texts" section) and check_form(), the
                    form narrowed to one part's numbers. load(), validate() and for_ollama() are unchanged.
 1.0.1  2026-12-04  CR 58: text only - the description of check_answer.json (now version 2). No change in what the code does.

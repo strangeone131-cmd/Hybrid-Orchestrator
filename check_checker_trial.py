@@ -1,6 +1,6 @@
 r"""check_checker_trial.py - self-check of checker_trial.py (the known-fault test of the tree's checker, backlog B3).
 
-VERSION 1.5.0  (2026-12-05, CR 75; 1.4.0 CR 61; 1.3.0 CR 60; 1.2.0 CR 59; 1.1.0 CR 58; 1.0.0 CR 56)
+VERSION 1.6.0  (2026-12-05, CR 76; 1.5.0 CR 75; 1.4.0 CR 61; 1.3.0 CR 60; 1.2.0 CR 59; 1.1.0 CR 58; 1.0.0 CR 56)
 
 Runs on any computer with NO Pinky, NO Gemini and NO API key, in a temporary workspace (your real data folder is
 NOT touched; your test set is only READ, if it is there). The checker is a practice-mode stand-in answering from
@@ -34,6 +34,10 @@ Usage (from C:\AI\Orchestrator\code):
 
 CHANGELOG
 ---------
+1.6.0  2026-12-05  CR 76: the stand-in answers use the answer form version 4: every line copies the text of its numbered
+                   line (A1 = the part's acceptance item, C1 "no window code", R0.1 the tiny design document's one
+                   sentence). New (4 checks): a wrong copy (another line's text, a cut copy) makes even a correct-looking
+                   answer not usable, PASS or FAIL; spaces, line breaks and a leading copy of the number are allowed.
 1.5.0  2026-12-05  CR 75: the stand-in answers use the answer form version 3 (by number: A1, C1, R0.1) and every
                    judgement uses the part's numbers (checker_trial.numbers_for), as the trial and the tree do. On
                    purpose changed: a PASS that skips the part's constraint, or a part whose constraints the answer
@@ -145,12 +149,17 @@ SET = {
 }
 
 
-def v(ok, problem="", items=None, added=None, section="acceptance"):
-    """(1.5.0) an answer in the form version 3, by number (every made-up part has A1 and C1; the tiny design
-    document is one rule, R0.1): items go into one section (acceptance unless named)."""
-    answer = {"acceptance": [{"id": "A1", "ok": True, "note": ""}],
-              "constraints": [{"id": "C1", "ok": True, "note": ""}],
-              "parent_rules": [{"id": "R0.1", "ok": ok, "note": "" if ok else (problem or "not kept")}],
+TINY_RULE = "Shows Hello world 3 times, one line per second, then closes after 3 s."   # R0.1 of DESIGN
+
+
+def v(ok, problem="", items=None, added=None, section="acceptance", a="3 lines in all"):
+    """(1.6.0) an answer in the form version 4, by number with each line's text copied (every made-up part has A1 -
+    its one acceptance item, given as a - and C1 "no window code"; the tiny design document is one rule, R0.1):
+    items go into one section (acceptance unless named)."""
+    answer = {"acceptance": [{"id": "A1", "text": a, "ok": True, "note": ""}],
+              "constraints": [{"id": "C1", "text": "no window code", "ok": True, "note": ""}],
+              "parent_rules": [{"id": "R0.1", "text": TINY_RULE, "ok": ok,
+                                "note": "" if ok else (problem or "not kept")}],
               "added": added or [],
               "verdict": "PASS" if ok else "FAIL", "reason_code": "NONE" if ok else "CHECK_FAILED",
               "problem": problem, "hint": ""}
@@ -162,24 +171,25 @@ def v(ok, problem="", items=None, added=None, section="acceptance"):
 # seeds outer, parts inner: G1 G2 F1 F2 | G1 G2 F1 F2 | G1 G2 F1 F2
 TRIAL = [
     {"model": B, "match": "check N1.1", "reply": v(True)},                                    # G1 correct
-    {"model": B, "match": "check N1.2", "reply": v(False, "it does not close")},              # G2 false alarm
-    {"model": B, "match": "check N1.1", "reply": v(False, "the design wants 3 lines")},       # F1 caught, reason
-    {"model": B, "match": "check N1.2", "reply": v(True)},                                    # F2 missed
+    {"model": B, "match": "check N1.2", "reply": v(False, "it does not close", a="closes after 3 s")},              # G2 false alarm
+    {"model": B, "match": "check N1.1", "reply": v(False, "the design wants 3 lines", a="2 lines in all")},       # F1 caught, reason
+    {"model": B, "match": "check N1.2", "reply": v(True, a="closes after 2 s")},                     # F2 missed
     {"model": B, "match": "check N1.1", "reply": v(True)},                                    # G1 correct
-    {"model": B, "match": "check N1.2", "reply": v(True, items=[{"id": "A1", "ok": False, "note": "closes"}])},  # G2 slip
-    {"model": B, "match": "check N1.1", "reply": v(False, "three lines are wanted")},         # F1 caught, reason
-    {"model": B, "match": "check N1.2", "reply": v(False, "closes too early, at 3 s it should")},   # F2 caught
+    {"model": B, "match": "check N1.2", "reply": v(True, items=[{"id": "A1", "text": "closes after 3 s", "ok": False, "note": "closes"}])},  # G2 slip
+    {"model": B, "match": "check N1.1", "reply": v(False, "three lines are wanted", a="2 lines in all")},         # F1 caught, reason
+    {"model": B, "match": "check N1.2", "reply": v(False, "closes too early, at 3 s it should", a="closes after 2 s")},   # F2 caught
     {"model": B, "match": "check N1.1", "reply_text": "not json at all"},                     # G1 no answer
-    {"model": B, "match": "check N1.2", "reply": v(True)},                                    # G2 correct
-    {"model": B, "match": "check N1.1", "reply": v(False, "something is off")},              # F1 caught, no reason
+    {"model": B, "match": "check N1.2", "reply": v(True, a="closes after 3 s")},                     # G2 correct
+    {"model": B, "match": "check N1.1", "reply": v(False, "something is off", a="2 lines in all")},              # F1 caught, no reason
     {"model": B, "match": "check N1.2", "reply": {"verdict": "MAYBE"}},                       # F2 outside the form
 ]
 
 # a trial every part of which the checker gets right (bar met)
 C = "checker-c:4b"
 PERFECT = [
-    {"model": C, "reply": v(True)}, {"model": C, "reply": v(True)},
-    {"model": C, "reply": v(False, "3 lines are wanted")}, {"model": C, "reply": v(False, "it must close at 3 s")},
+    {"model": C, "reply": v(True)}, {"model": C, "reply": v(True, a="closes after 3 s")},
+    {"model": C, "reply": v(False, "3 lines are wanted", a="2 lines in all")},
+    {"model": C, "reply": v(False, "it must close at 3 s", a="closes after 2 s")},
 ]
 
 
@@ -381,7 +391,7 @@ def section_9():
     CT.print_scorecard(res, say=card.append)
     check("the scorecard counts the code rule's answers",
           any("1 of 5 answers came from the CODE RULES" in ln for ln in card), card)
-    door, fake = gemini_door(PERFECT + [{"reply": v(True)}], "esc_off")
+    door, fake = gemini_door(PERFECT + [{"reply": v(True, a=esc["pieces"][-1]["node"]["acceptance"][0])}], "esc_off")
     res = CT.run_trial(tset, door, 1, say=lambda s: None, use_code_rules=False)
     rows = {a["piece"]: a for a in res["answers"]}
     check("--no-code-rules: F3 goes to the checker (5 calls); its PASS is a miss, as before CR 61",
@@ -475,7 +485,7 @@ def main() -> int:
               "DOES NOT MEET the bar" in card and "[FAIL]" not in card and "FAILED" not in card
               and "ERROR" not in card and "WARNING" not in card, card[-600:])
 
-        slip_c = J(SET["pieces"][0], v(True, items=[{"id": "C1", "ok": False, "note": "has window code"}],
+        slip_c = J(SET["pieces"][0], v(True, items=[{"id": "C1", "text": "no window code", "ok": False, "note": "has window code"}],
                                        section="constraints"))
         slip_a = J(SET["pieces"][0], v(True, added=["saves a file"]))
         check("(CR 59) a PASS with a CONSTRAINT not ok, or with an ADDITION, is a FAIL by its lines (noted as a mismatch)",
@@ -491,20 +501,36 @@ def main() -> int:
         check("(1.5.0) a PASS that skips the part's own constraint C1 is not usable: the narrowed form refuses it",
               skipped[0] == "not usable" and "answer outside the form" in skipped[1] and "constraints" in skipped[1],
               skipped)
-        doubled = J(SET["pieces"][0], dict(v(True), acceptance=[{"id": "A1", "ok": True, "note": ""}] * 2))
+        doubled = J(SET["pieces"][0], dict(v(True), acceptance=[{"id": "A1", "text": "3 lines in all", "ok": True, "note": ""}] * 2))
         check("(1.5.0) a PASS that answers A1 twice is not usable", doubled[0] == "not usable", doubled)
         big = dict(SET["pieces"][0], node=dict(SET["pieces"][0]["node"], constraints=[f"rule {i}" for i in range(12)]))
         big_set = CT.load_set(write_set("tiny", SET))
-        all12 = CT.judge(big, dict(v(True), constraints=[{"id": f"C{i}", "ok": True, "note": ""} for i in range(1, 13)]),
+        all12 = CT.judge(big, dict(v(True), constraints=[{"id": f"C{i}", "text": f"rule {i - 1}", "ok": True, "note": ""} for i in range(1, 13)]),
                          CT.numbers_for(big_set, big))
-        some = CT.judge(big, dict(v(True), constraints=[{"id": f"C{i}", "ok": True, "note": ""} for i in range(1, 11)]),
+        some = CT.judge(big, dict(v(True), constraints=[{"id": f"C{i}", "text": f"rule {i - 1}", "ok": True, "note": ""} for i in range(1, 11)]),
                         CT.numbers_for(big_set, big))
         check("(1.5.0) a part with 12 constraints: all 12 numbers answered can PASS; 10 of 12 is outside the form",
               all12 == ("correct", "") and some[0] == "not usable", (all12, some))
-        bare = J(SET["pieces"][2], dict(v(False, "something"), parent_rules=[{"id": "R0.1", "ok": True, "note": ""}]))
+        bare = J(SET["pieces"][2], dict(v(False, "something", a="2 lines in all"),
+                                        parent_rules=[{"id": "R0.1", "text": TINY_RULE, "ok": True, "note": ""}]))
         check("(CR 59) a FAIL with no failed line and no addition is a PASS by its lines (noted as a mismatch)",
               bare[0] == "missed" and "the checker said FAIL, its lines say PASS (every line ok and nothing added)"
               in bare[1], bare)
+        # (1.6.0) the copied text is the proof of reading: code checks every copy
+        other = J(SET["pieces"][0], dict(v(True), parent_rules=[{"id": "R0.1", "text": "3 lines in all", "ok": True,
+                                                                  "note": ""}]))
+        check("(1.6.0) a copy of ANOTHER line's text under R0.1: not usable, the wrong copy named",
+              other[0] == "not usable" and "R0.1: the copied text is not the line's text" in other[1], other)
+        cut = J(SET["pieces"][2], dict(v(False, "only 2", a="2 lines in all"),
+                                       parent_rules=[{"id": "R0.1", "text": TINY_RULE[:30], "ok": False, "note": "x"}]))
+        check("(1.6.0) a CUT copy makes even a FAIL not usable (the copy must be whole)", cut[0] == "not usable", cut)
+        loose = J(SET["pieces"][0], dict(v(True), parent_rules=[{"id": "R0.1", "text": "R0.1:  " + TINY_RULE.replace(
+            " one line", "\n one  line"), "ok": True, "note": ""}]))
+        check("(1.6.0) extra spaces, a line break and a leading copy of the number are allowed",
+              loose == ("correct", ""), loose)
+        a_wrong = J(SET["pieces"][0], v(True, a="3 lines"))
+        check("(1.6.0) the part's own lines are checked too: A1 copied short is not usable",
+              a_wrong[0] == "not usable" and "A1:" in a_wrong[1], a_wrong)
         sib = [n["id"] for n in CT.siblings(good, good["pieces"][2])]
         check("(review) the siblings of F1 (N1.1) are the GOOD parts of its design with another id: N1.2",
               sib == ["N1.2"], sib)

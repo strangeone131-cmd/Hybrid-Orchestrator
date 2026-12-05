@@ -1,6 +1,6 @@
 r"""check_tree_groundwork.py - self-check of the tree redesign's groundwork (CR 55; roadmap.md section 39, phase 2).
 
-VERSION 1.1.0  (2026-12-05, CR 75; 1.0.3 CR 58; 1.0.2, CR 55 after CR 53)
+VERSION 1.1.1  (2026-12-05, CR 76; 1.1.0 CR 75; 1.0.3 CR 58; 1.0.2, CR 55 after CR 53)
 
 Checks, on any computer, with NO Pinky, NO Gemini and NO API key:
   1. the JSON answer forms (engine\schemas): they load, good answers pass, broken answers are caught;
@@ -23,6 +23,8 @@ Usage (from C:\AI\Orchestrator\code):
 
 CHANGELOG
 ---------
+1.1.1  2026-12-05  CR 76: its stored check answers use the answer form version 4 (each line with its copied "text");
+                   1 new check: a line without its text is outside the form (40 checks).
 1.1.0  2026-12-05  CR 75: its stored check answer uses the answer form version 3 (by number: A1, C1, R3.4); 3 new
                    checks of schemas.check_form (exactly the part's A and C numbers, only known R numbers, an empty
                    section stays empty) (39 checks).
@@ -74,8 +76,10 @@ GOOD_SPLIT = {"children": [
      "needs": ["AlphabetLogic.Next(char)"], "owned_classes": ["AlphabetWindow"]}],
     "covers_all": "the logic and the window together are the whole program"}
 GOOD_CHECK = {"verdict": "FAIL", "reason_code": "CONTRACT_MISMATCH",
-              "acceptance": [{"id": "A1", "ok": True, "note": ""}], "constraints": [],
-              "parent_rules": [{"id": "R3.4", "ok": False, "note": "Next takes a string, not a char"}], "added": [],
+              "acceptance": [{"id": "A1", "text": "the window calls Next with a char", "ok": True, "note": ""}],
+              "constraints": [],
+              "parent_rules": [{"id": "R3.4", "text": "Line 2, backward: Z appears at 6.5 s.", "ok": False,
+                                "note": "Next takes a string, not a char"}], "added": [],
               "problem": "Next takes a string, the parent's contract says char (R3.4)", "hint": "use char"}
 
 
@@ -112,14 +116,17 @@ def main() -> int:
     p = schemas.validate(dict(GOOD_CHECK, verdict="MAYBE"), forms["check_answer"])
     check("a check answer with verdict MAYBE is refused", len(p) == 1 and "MAYBE" in p[0], p)
     narrow = schemas.check_form(["A1", "A2"], [], ["R3.4", "R4.2"])                         # (1.1.0)
-    good2 = dict(GOOD_CHECK, acceptance=[{"id": "A1", "ok": True, "note": ""}, {"id": "A2", "ok": True, "note": ""}])
+    good2 = dict(GOOD_CHECK, acceptance=[{"id": "A1", "text": "x", "ok": True, "note": ""},
+                                         {"id": "A2", "text": "y", "ok": True, "note": ""}])
     check("(1.1.0) the check form narrowed to a part: exactly its A numbers fit", schemas.validate(good2, narrow) == [])
     p = schemas.validate(GOOD_CHECK, narrow)
     check("(1.1.0) the narrowed form refuses a missing A number", any("acceptance" in x for x in p), p)
-    p = schemas.validate(dict(good2, parent_rules=[{"id": "R9.9", "ok": True, "note": ""}],
-                              constraints=[{"id": "C1", "ok": True, "note": ""}]), narrow)
+    p = schemas.validate(dict(good2, parent_rules=[{"id": "R9.9", "text": "z", "ok": True, "note": ""}],
+                              constraints=[{"id": "C1", "text": "w", "ok": True, "note": ""}]), narrow)
     check("(1.1.0) the narrowed form refuses an unknown R number and a C line when the part has no constraints",
           any("R9.9" in x for x in p) and any("constraints" in x for x in p), p)
+    p = schemas.validate(dict(GOOD_CHECK, acceptance=[{"id": "A1", "ok": True, "note": ""}]), forms["check_answer"])
+    check("(1.1.1) a check line without its copied text is outside the form", any("'text' is missing" in x for x in p), p)
     node = {"id": "N1", "parent": None, "name": "AlphabetAdder", "level": 0, "kind": "branch", "purpose": "the program",
             "contract": {"provides": ["a running program"], "needs": []}, "constraints": [],
             "acceptance": ["the window opens"], "owned_classes": [], "children": ["N1.1", "N1.2"], "work_order": None}
