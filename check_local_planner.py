@@ -1,6 +1,6 @@
 r"""check_local_planner.py - self-check of local_planner_client.py and the two doors of ingest.py (CR 17).
 
-VERSION 1.0.10  (CR 63: expects local_planner_client 1.2.1; 1.0.9 CR 55: expects conductor_config 2.12.0, local_planner_client 1.2.0; 1.0.8 model profiles, CR 53; 1.0.7 model texts harness -> orchestrator, CR 50; 1.0.6 internal names harness -> orchestrator, CR 49; 1.0.5 harness -> orchestrator, CR 48; 1.0.4 CR 45: expects conductor_config 2.10.0; 1.0.3 CR 38: expects conductor_config 2.9.0; 1.0.2 CR 22: expects local_planner_client 1.0.1; 1.0.1 new folder layout, CR 21)
+VERSION 1.0.11  (CR 92: expects thinking OFF for qwen36-plan-64k; 1.0.10 CR 63: expects local_planner_client 1.2.1; 1.0.9 CR 55: expects conductor_config 2.12.0, local_planner_client 1.2.0; 1.0.8 model profiles, CR 53; 1.0.7 model texts harness -> orchestrator, CR 50; 1.0.6 internal names harness -> orchestrator, CR 49; 1.0.5 harness -> orchestrator, CR 48; 1.0.4 CR 45: expects conductor_config 2.10.0; 1.0.3 CR 38: expects conductor_config 2.9.0; 1.0.2 CR 22: expects local_planner_client 1.0.1; 1.0.1 new folder layout, CR 21)
 
 Runs on any computer in a temporary workspace. No Pinky, no Gemini, no API key: the local planner gets a scripted
 stand-in Ollama (and, for the network part, a tiny web server on this computer at 127.0.0.1 only), Gemini gets the
@@ -16,6 +16,10 @@ Usage (from C:\AI\Orchestrator\code):
 
 CHANGELOG
 ---------
+1.0.11 2026-12-06  CR 92 (backlog A25): the profile qwen36-plan-64k has thinking OFF since CR 84 (the user's rule:
+                   Qwen 3.6 35B never thinks), so the request check now expects "think": false. Before this, that one
+                   check failed (1 of 51) although nothing in the program was wrong. The name of the next check says
+                   "planning settings" (it said "thinking settings"); what it checks is unchanged.
 1.0.10 2026-12-04  CR 63: expects local_planner_client 1.2.1 (a text-only change). Nothing else changed.
 1.0.9  2026-12-04  CR 55 (tree redesign groundwork, after CR 53): expects conductor_config 2.12.0 and
                    local_planner_client 1.2.0. Nothing else changed (the new parts have their own check,
@@ -213,10 +217,10 @@ def main() -> int:
           body["messages"] == [{"role": "system", "content": "SYSTEM TEXT"}, {"role": "user", "content": "USER TEXT"}])
     check("model qwen3.6:35b, no streaming, JSON reply", body["model"] == "qwen3.6:35b" and body["stream"] is False
           and body["format"] == "json")
-    check("thinking ON, context 65536, reply up to 16384 tokens",
-          body["think"] is True and body["options"]["num_ctx"] == 65536 and body["options"]["num_predict"] == 16384,
+    check("thinking OFF (CR 84: Qwen 3.6 never thinks), context 65536, reply up to 16384 tokens",
+          body["think"] is False and body["options"]["num_ctx"] == 65536 and body["options"]["num_predict"] == 16384,
           body)
-    check("Qwen's thinking settings: temperature 0.6, top_p 0.95, top_k 20 (not the 0 ingest asks for)",
+    check("Qwen's planning settings: temperature 0.6, top_p 0.95, top_k 20 (not the 0 ingest asks for)",
           body["options"]["temperature"] == 0.6 and body["options"]["top_p"] == 0.95 and body["options"]["top_k"] == 20)
     check("time limit 900 s per call", timeout == 900.0)
     check("no keep_alive sent (Pinky's own setting keeps the model loaded)", "keep_alive" not in body)

@@ -1,6 +1,6 @@
 r"""check_checker_trial.py - self-check of checker_trial.py (the known-fault test of the tree's checker, backlog B3).
 
-VERSION 1.6.0  (2026-12-05, CR 76; 1.5.0 CR 75; 1.4.0 CR 61; 1.3.0 CR 60; 1.2.0 CR 59; 1.1.0 CR 58; 1.0.0 CR 56)
+VERSION 1.12.0  (2026-12-06, CR 90; 1.11.0 CR 85; 1.10.0 CR 83; 1.9.0 CR 82; 1.8.0 CR 81; 1.7.1 CR 80; 1.7.0 CR 79; 1.6.0 CR 76; 1.5.0 CR 75; 1.4.0 CR 61; 1.3.0 CR 60; 1.2.0 CR 59; 1.1.0 CR 58; 1.0.0 CR 56)
 
 Runs on any computer with NO Pinky, NO Gemini and NO API key, in a temporary workspace (your real data folder is
 NOT touched; your test set is only READ, if it is there). The checker is a practice-mode stand-in answering from
@@ -27,6 +27,16 @@ scripts held in this file, and the check uses its OWN made-up model profile list
      sent; a Pinky-only setting is refused; the real Gemini connection merges the extra settings (stand-in package)
   9. (CR 61) the code rules come first: a part with escaped quote marks is caught by the code rule and the
      checker is not asked; a good part is not touched; --no-code-rules sends it to the checker; your F3 is caught
+  10. (CR 79) the checker in small steps (tree/values.py, checker_trial --micro): the values found in a line (a
+     number inside a method call is skipped; seconds become ms; texts in quote marks); a value not in the rules is
+     a question, never a FAIL by itself; the rules picked by shared words and times; the line pairs; the questions
+     and their little answer forms; the verdict by code (a "no" or "break" fails, a "yes" or "keep" without a valid
+     number is not usable); a practice trial with --micro (outcomes, calls, the scorecard, "_micro" in the file
+     name); without --micro the trial is unchanged; YOUR B3 set: the questions meant for F1, F2, F4 and F6 are there
+  11. (CR 83) the back-and-forth (--dispute): every FAIL goes to the maker (FIX or DISPUTE), the checker looks
+     again; at most 3 rounds, one model switch each way per round; scored after the rounds (a fault cleared by a
+     dispute alone = talked away = missed; a good part the maker fixed = false alarm); (CR 85) a fix with the
+     line's id repeated in front, --maker-setting and presence_penalty
 Expected refusals are caught and checked; they are never shown in red or yellow.
 
 Usage (from C:\AI\Orchestrator\code):
@@ -34,6 +44,34 @@ Usage (from C:\AI\Orchestrator\code):
 
 CHANGELOG
 ---------
+1.12.0 2026-12-06  CR 90 (tree/values.py 1.6.0 = the former trial copy values_ab.py): sections 10 and 11 expect the
+                   new behaviour - the whose-job question also after a break that cites a line (the practice runs
+                   make one more call per such break: --micro 9 calls, the back-and-forth 18); a value question's
+                   reason may be longer (WHY_MAX_WORKING); the maker's form has rule_words (why, rule_words, answer,
+                   cite, new_text) and every stand-in fix quotes words of the rule. NEW: a fix that quotes no words
+                   of a rule (none, too few, or words in no rule) is refused, quote marks and case do not matter;
+                   a fix for the "added" question needs no rule words. 140 checks on the ZenBook (was 138).
+1.11.0 2026-12-06  CR 85: section 11 adds (checker_trial 1.8.0, tree/values.py 1.5.0): a fix with the line's id
+                   repeated in front ("A1  closes after 3 s") is refused as the same text, and the id is taken off a
+                   real fix; --maker-setting (with presence_penalty and temperature) reaches the MAKER's requests
+                   only, --setting presence_penalty the checker's only, both are shown and recorded; --maker-setting
+                   without --dispute, and presence_penalty outside 0-2, stop before anything is sent.
+1.10.0 2026-12-05  CR 83: section 11, the back-and-forth (checker_trial 1.7.0 --dispute, tree/values.py 1.4.0): the
+                   maker's question and answer form, a dispute won (correct), a fault talked away (missed), a fix
+                   (caught; the whole part checked again), a good part fixed (false alarm), 3 rounds without
+                   agreement, one switch each way per round, the scorecard, "_dispute" in the file name, the command
+                   line. Sections 1-10 are unchanged.
+1.9.0  2026-12-05  CR 82: section 10 - the WHOSE JOB? follow-up (J, only after a keep "break" with no line cited;
+                   another part named = the break is overruled, this part = it stands; a break citing a line is not
+                   asked again), quote marks only mark a text, worked-out counts are not additions (tree/values.py
+                   1.3.0).
+1.8.0  2026-12-05  CR 81: section 10 - the WIDE "added" question (D1, one per part: every rule first, the part last;
+                   "yes" fails and must cite a line), the keep question shows what a part uses, quote marks ' and "
+                   count as the same (tree/values.py 1.2.0). The practice trials now make 8 calls (one D1 per part).
+1.7.1  2026-12-05  CR 80: section 10 checks the reason-first order of the micro answer form (why, answer, cite) and
+                   the keep question's meaning of "break" (tree/values.py 1.1.0).
+1.7.0  2026-12-05  CR 79: section 10, the micro-checks (tree/values.py 1.0.0, checker_trial 1.6.0 --micro). Sections
+                   1-9 are unchanged.
 1.6.0  2026-12-05  CR 76: the stand-in answers use the answer form version 4: every line copies the text of its numbered
                    line (A1 = the part's acceptance item, C1 "no window code", R0.1 the tiny design document's one
                    sentence). New (4 checks): a wrong copy (another line's text, a cut copy) makes even a correct-looking
@@ -98,6 +136,7 @@ import local_planner_client as LP                  # noqa: E402
 from engine import practice_link as PL            # noqa: E402
 from engine import schemas                        # noqa: E402
 from tree import stations                          # noqa: E402
+from tree import values as MV                      # noqa: E402   (1.7.0)
 import checker_trial as CT                         # noqa: E402
 import gemini_client as GC                         # noqa: E402
 
@@ -406,8 +445,390 @@ def section_9():
         print("  [OK ] skipped: your B3 set is not on this computer")
 
 
+def mv(answer, cite="", why=""):
+    """(1.7.0) a stand-in micro-check answer."""
+    return {"answer": answer, "cite": cite, "why": why}
+
+
+def section_10():
+    print("10. (CR 79) the checker in small steps (tree/values.py, checker_trial --micro)")
+    vals = MV.values_of('LinesDueAt(999) is 1, Z at 6.25 s, one every 250 ms, shows "Hello world"')
+    check("the values of a line: a number inside a method call skipped, seconds and ms as ms, a quoted text",
+          sorted(vals) == sorted([("text", "Hello world", '"Hello world"'), ("time", 6250.0, "6.25 s"),
+                                  ("time", 250.0, "250 ms"), ("number", 1.0, "1")]), vals)
+    tset = CT.load_set(write_set("tiny", SET))
+    by = {p["id"]: p for p in tset["pieces"]}
+
+    def qs(pid):
+        p = by[pid]
+        return MV.questions(CT.full_node(p["node"]), CT.numbers_for(tset, p), CT.siblings(tset, p))
+    nums_g2 = CT.numbers_for(tset, by["G2"])
+    check("a value that is in the rules is not flagged: 3 s (G2) and 3 (G1)",
+          MV.value_flags(nums_g2) == [] and MV.value_flags(CT.numbers_for(tset, by["G1"])) == [])
+    f2 = MV.value_flags(CT.numbers_for(tset, by["F2"]))
+    check("a value NOT in the rules becomes a question (F2: 2 s), never a verdict on its own",
+          [(f["line"], f["value"]) for f in f2] == [("A1", "2 s")]
+          and [q["qid"] for q in qs("F2")] == ["V1", "K1", "D1"], (f2, [q["qid"] for q in qs("F2")]))
+    check("the rules are picked by shared words or times (G2 'closes ... 3 s' picks R0.1; G1 shares none)",
+          MV.RULES.ids(MV.pick_rules(CT.full_node(by["G2"]["node"]), nums_g2)) == ["R0.1"]
+          and MV.pick_rules(CT.full_node(by["G1"]["node"]), CT.numbers_for(tset, by["G1"])) == [])
+    q_f1 = qs("F1")
+    check("with no rule picked, a value question still shows every rule (F1: V1 cites R0.1)",
+          [q["qid"] for q in q_f1] == ["V1", "D1"] and q_f1[0]["cite_ids"] == ["R0.1"]
+          and TINY_RULE in q_f1[0]["prompt"], [(q["qid"], q["cite_ids"]) for q in q_f1])
+    form = q_f1[0]["form"]
+    check("each question has its own little form: the answer word, a cited number from those shown, a reason "
+          "(a value question's reason is longer: it holds the working out, values.py 1.6.0)",
+          form["properties"]["answer"]["enum"] == ["yes", "no"] and form["properties"]["cite"]["enum"] == ["R0.1", ""]
+          and form["properties"]["why"]["maxLength"] == MV.WHY_MAX_WORKING and form["additionalProperties"] is False)
+    check("(1.7.1) REASON FIRST: the form's fields come in the order why, answer, cite (as sent to Ollama too)",
+          list(form["properties"]) == ["why", "answer", "cite"] and form["required"] == ["why", "answer", "cite"]
+          and list(json.loads(json.dumps(form))["properties"]) == ["why", "answer", "cite"]
+          and "FIRST one short line of reasoning" in MV.MICRO_SYSTEM)
+    k_prompt = qs("G2")[0]["prompt"]
+    check("(1.7.1) the keep question: break = a line CONTRADICTS the rule or the part's own job needs it uncovered; "
+          "extra details are not a break; another part's job is 'not mine'",
+          "CONTRADICTS the rule" in k_prompt and "NO line of the part covers it" in k_prompt
+          and "are NOT a break" in k_prompt and "not mine: the rule is another part's job" in k_prompt, k_prompt)
+    pair_node = {"id": "N1.9", "name": "Clock", "purpose": "time", "contract": {"provides": ["Clock.IsDone(long)"],
+                 "needs": []}, "constraints": ["IsDone becomes true at 10000 ms"],
+                 "acceptance": ["IsDone(9000) is false; IsDone(9500) is true", "Clock has no window"]}
+    pairs = MV.agree_pairs(pair_node, stations.numbered(pair_node, CT.top_node("DD/tiny.md", DESIGN), DESIGN))
+    check("lines naming the same method are paired (A1 and C1 both name IsDone); others are not",
+          [(a["id"], b["id"], n) for a, b, n in pairs] == [("A1", "C1", "IsDone")], pairs)
+    q_k = qs("G2")[0]
+    read = MV.read_answer
+    check("the verdict's reading: 'keep' citing a line is fine; 'break' fails; 'keep' without a line is NOT usable",
+          read(q_k, mv("keep", "A1"))["usable"] and not read(q_k, mv("keep", "A1"))["failed"]
+          and read(q_k, mv("break", "A1"))["failed"] and not read(q_k, mv("keep", ""))["usable"])
+    check("'yes' must cite a rule shown (the user's rule); a number not shown is outside the form; 'no' fails",
+          not read(q_f1[0], mv("yes", ""))["usable"] and "outside the form" in read(q_f1[0], mv("yes", "R9.9"))["problem"]
+          and read(q_f1[0], mv("yes", "R0.1"))["usable"] and read(q_f1[0], mv("no"))["failed"])
+    d1 = [q for q in qs("G2") if q["qid"] == "D1"]
+    d1_f1 = [q for q in qs("F1") if q["qid"] == "D1"][0]
+    check("(1.8.0) the WIDE added question D1: every rule FIRST (the same opening for every part), the whole part last",
+          len(d1) == 1 and d1[0]["prompt"].startswith("EVERY RULE OF THE PROGRAM (numbered):\n")
+          and TINY_RULE in d1[0]["prompt"] and d1[0]["prompt"].index("THE PART N1.2") > d1[0]["prompt"].index(TINY_RULE)
+          and d1[0]["prompt"].split("THE OTHER PARTS")[0] == d1_f1["prompt"].split("THE OTHER PARTS")[0],
+          d1[0]["prompt"][:300] if d1 else "no D1")
+    check("(1.8.0) D1: 'yes' FAILS the part and must cite one of the part's lines; 'no' passes",
+          read(d1[0], mv("yes", "A1"))["failed"] and not read(d1[0], mv("yes", ""))["usable"]
+          and read(d1[0], mv("no"))["usable"] and not read(d1[0], mv("no"))["failed"])
+    check("(1.8.0/1.9.0) the keep question shows what the part USES; quote marks only mark a text (system text)",
+          "It uses from other parts:" in q_k["prompt"] and "kept: cite the line" in q_k["prompt"]
+          and "they are not part of the text" in MV.MICRO_SYSTEM)
+    check("(1.9.0) D1: a count or time worked out from the rules is not an addition",
+          "can be worked out from the rules" in d1[0]["prompt"])
+    jq = MV.job_question(CT.full_node(by["G2"]["node"]), q_k["rule"], CT.siblings(tset, by["G2"]), "K1")
+    check("(1.9.0) WHOSE JOB? lists every part (this one and its siblings, in id order); the answer is a part's id; "
+          "it never fails a part by itself",
+          jq["qid"] == "J1" and jq["words"] == ["N1.1", "N1.2"] and jq["fail_on"] is None
+          and "- N1.1 TinyLogic" in jq["prompt"] and "- N1.2 TinyWindow" in jq["prompt"] and TINY_RULE in jq["prompt"]
+          and not read(jq, mv("N1.1"))["failed"], jq["prompt"])
+    script("job_other", [{"model": B, "match": "rule R0.1", "reply": mv("break", "", "the part leaves it out")},
+                         {"model": B, "match": "THE PARTS OF THE PROGRAM", "reply": mv("N1.1", "", "TinyLogic does it")},
+                         {"model": B, "match": "EVERY RULE", "reply": mv("no")}])
+    res = CT.run_trial(tset, new_client(), 1, only=["G2"], say=lambda s: None, use_micro=True)
+    row = res["answers"][0]
+    asked = {a["qid"]: a for a in row["answer"]["asked"]}
+    check("(1.9.0) a 'left out' break on ANOTHER part's job is overruled: G2 correct, 3 calls (K1, J1, D1)",
+          row["outcome"] == "correct" and row["calls"] == 3 and list(asked) == ["K1", "J1", "D1"]
+          and asked["K1"]["read"].get("overruled") and not asked["K1"]["read"]["failed"],
+          (row["outcome"], row["calls"], list(asked), row["note"]))
+    script("job_own", [{"model": B, "match": "rule R0.1", "reply": mv("break", "", "the part leaves it out")},
+                       {"model": B, "match": "THE PARTS OF THE PROGRAM", "reply": mv("N1.2", "", "this part does it")},
+                       {"model": B, "match": "EVERY RULE", "reply": mv("no")}])
+    res = CT.run_trial(tset, new_client(), 1, only=["G2"], say=lambda s: None, use_micro=True)
+    row = res["answers"][0]
+    check("(1.9.0) a 'left out' break on the part's OWN job stands: G2 fails on K1",
+          row["outcome"] == "false alarm" and row["failed_numbers"] == ["K1"], (row["outcome"], row["note"]))
+    check("no question at all: PASS with the note 'no question was asked'",
+          MV.verdict([]) == {"usable": True, "verdict": "PASS", "failed": [], "why": "no question was asked"})
+
+    # a practice trial with --micro: G1 0 calls, G2 K1, F1 V1, F2 V1 + K1 = 4 calls
+    script("micro", [{"model": B, "match": "EVERY RULE", "reply": mv("no", "", "nothing added")},
+                     {"model": B, "match": "rule R0.1", "reply": mv("keep", "A1", "it closes after 3 s")},
+                     {"model": B, "match": "EVERY RULE", "reply": mv("no", "", "nothing added")},
+                     {"model": B, "match": "line A1", "reply": mv("no", "R0.1", "the rule wants 3 lines")},
+                     {"model": B, "match": "EVERY RULE", "reply": mv("no", "", "nothing added")},
+                     {"model": B, "match": "value 2 s", "reply": mv("no", "", "the rule says 3 s")},
+                     {"model": B, "match": "rule R0.1", "reply": mv("break", "A1", "closes too early")},
+                     {"model": B, "match": "THE PARTS OF THE PROGRAM", "reply": mv("N1.2", "", "this part closes")},
+                     {"model": B, "match": "EVERY RULE", "reply": mv("no", "", "nothing added")}])
+    SENT.clear()
+    res = CT.run_trial(tset, new_client(), 1, say=lambda s: None, use_micro=True)
+    rows = {a["piece"]: a for a in res["answers"]}
+    check("--micro: G1 correct (D1), G2 correct (K1 D1), F1 caught (V1), F2 caught (V1, K1 and its whose-job J1); "
+          "9 calls in all",
+          [(k, rows[k]["outcome"], rows[k]["calls"]) for k in ("G1", "G2", "F1", "F2")]
+          == [("G1", "correct", 1), ("G2", "correct", 2), ("F1", "caught", 2), ("F2", "caught", 4)]
+          and rows["F2"]["failed_numbers"] == ["V1", "K1"] and len(SENT) == 9 and res["mode"] == "micro"
+          # (1.12.0, values.py 1.6.0) the whose-job question follows EVERY break, also one that cites a line
+          and [a["qid"] for a in rows["F2"]["answer"]["asked"] if a["kind"] == "job"] == ["J1"],
+          [(k, rows[k]["outcome"], rows[k]["calls"], rows[k]["note"]) for k in rows])
+    check("what is sent: the micro system text, the question's own form as structured output, the seed",
+          all(b["messages"][0]["content"] == MV.MICRO_SYSTEM and list(b["format"]["properties"]) == ["why", "answer", "cite"]
+              and b["format"]["properties"]["answer"]["enum"]
+              and b["options"]["seed"] == 1 for b in SENT) and "THE PART'S LINE A1" in SENT[3]["messages"][1]["content"],
+          SENT[:1])
+    check("the reason guess reads the failed questions (F1: '3 lines'; F2: '3 s')",
+          rows["F1"]["reason_hit"] and rows["F2"]["reason_hit"])
+    card = []
+    CT.print_scorecard(res, say=card.append)
+    check("the scorecard names the micro-checks and the calls per part",
+          any("MICRO-CHECKS (tree/values.py): 9 model calls, 2.2 per part" in ln for ln in card)
+          and any("per part (all its calls)" in ln for ln in card), card)
+    check("the result is saved with '_micro' in its file name", "_micro_" in CT.save(res).name)
+    script("micro_bad", [{"model": B, "reply": mv("keep", "", "no line")}, {"model": B, "reply": mv("no")},
+                         {"model": B, "reply": mv("maybe", "R0.1")}, {"model": B, "reply": mv("no")},
+                         {"model": B, "reply_text": "not json"}])
+    res = CT.run_trial(tset, new_client(), 1, only=["G2", "F1", "F2"], say=lambda s: None, use_micro=True)
+    rows = {a["piece"]: a for a in res["answers"]}
+    check("not usable: 'keep' citing no line (G2), an answer word outside the form (F1), a reply that is not JSON (F2)",
+          [rows[k]["outcome"] for k in ("G2", "F1", "F2")] == ["not usable"] * 3
+          and "must cite" in rows["G2"]["note"] and "outside the form" in rows["F1"]["note"]
+          and "BAD_JSON" in rows["F2"]["note"], [(k, rows[k]["note"]) for k in rows])
+    script("micro_cut", [{"model": B, "fail": "TRUNCATED"}])
+    res = CT.run_trial(tset, new_client(), 1, only=["F1"], say=lambda s: None, use_micro=True)
+    check("a cut-off question makes the part's answer a cut-off (the bar's rule)",
+          res["answers"][0]["cut_off"] and res["answers"][0]["outcome"] == "not usable", res["answers"])
+    script("micro_main", [{"model": B, "reply": mv("no")}, {"model": B, "reply": mv("keep", "A1")},
+                          {"model": B, "reply": mv("no")}, {"model": B, "reply": mv("no", "R0.1", "3 lines")},
+                          {"model": B, "reply": mv("no")}, {"model": B, "reply": mv("no", "", "3 s")},
+                          {"model": B, "reply": mv("break", "A1")}, {"model": B, "reply": mv("N1.2", "", "this part does it")},
+                          {"model": B, "reply": mv("no")}])
+    rc, out = quiet(CT.main, ["checker_trial", "--set", "tiny", "--micro", "--repeats", "1"])
+    check("the command line: --micro runs, says so, and ends normally",
+          rc == 0 and "MICRO-CHECKS (tree/values.py" in out and "MICRO-CHECKS (tree/values.py): 9 model calls" in out,
+          out[-500:])
+    script("one_call", PERFECT)
+    res = CT.run_trial(tset, new_client("check-c"), 1, say=lambda s: None)
+    check("without --micro the trial is the one big check, as before (mode 'one call', no call counts)",
+          res["mode"] == "one call" and all(a["calls"] is None for a in res["answers"])
+          and [a["outcome"] for a in res["answers"]] == ["correct", "correct", "caught", "caught"])
+    real = REAL_DATA / "checker_tests" / "b3_known_faults.json"
+    if real.is_file() and (TMP / "DD" / "alphabet_adder.md").is_file():
+        b3 = CT.load_set(real)
+        info = {}
+        for p in b3["pieces"]:
+            n = CT.numbers_for(b3, p)
+            info[p["id"]] = (MV.value_flags(n), MV.RULES.ids(MV.pick_rules(CT.full_node(p["node"]), n)),
+                             MV.questions(CT.full_node(p["node"]), n, CT.siblings(b3, p)))
+        check("your B3 set: F6's 12500 and F1's 11 are value questions (the values nowhere in the rules)",
+              ("A4", "12500") in [(f["line"], f["value"]) for f in info["F6"][0]]
+              and ("A4", "11") in [(f["line"], f["value"]) for f in info["F1"][0]])
+        check("your B3 set: F2's A4 and C3 (both IsFinished) are an agree question",
+              any(q["kind"] == "agree" and q["about"] == "A4 and C3 (IsFinished)" for q in info["F2"][2]))
+        check("your B3 set: F4 is asked about R4.2 (1 to 100); F6 about R3.4 (the backward line); F2 about R3.5",
+              "R4.2" in info["F4"][1] and "R3.4" in info["F6"][1] and "R3.5" in info["F2"][1])
+        check("your B3 set: G3-G6 have no value outside the rules; 97 questions for the 12 parts (one D1 each)",
+              all(not info[k][0] for k in ("G3", "G4", "G5", "G6"))
+              and sum(len(v[2]) for v in info.values()) == 97
+              and all(sum(q["kind"] == "added" for q in v[2]) == 1 for v in info.values()),
+              {k: len(v[2]) for k, v in info.items()})
+        f5_d1 = [q for q in info["F5"][2] if q["kind"] == "added"][0]
+        check("your B3 set: F5's added question shows every alphabet_adder rule and F5's file-saving line",
+              "save" in f5_d1["prompt"].lower() and all(r["id"] in f5_d1["prompt"]
+              for r in CT.numbers_for(b3, [p for p in b3["pieces"] if p["id"] == "F5"][0])["parent_rules"]))
+    else:
+        print("  [OK ] skipped: your B3 set is not on this computer")
+
+
+M = "maker-a:7b"                                     # (1.10.0) the maker's model in TEST_LIST (local_planner role)
+
+
+def mk(answer, cite, why="", new_text="", rule_words=""):
+    """(1.10.0) a stand-in maker answer; (1.12.0, values.py 1.6.0) with rule_words, the rule's words a fix quotes."""
+    return {"why": why, "rule_words": rule_words, "answer": answer, "cite": cite, "new_text": new_text}
+
+
+RW_TIME = "closes after 3 s"            # (1.12.0) words of TINY_RULE that a fix about the time quotes
+RW_LINES = "Hello world 3 times"        # (1.12.0) words of TINY_RULE that a fix about the line count quotes
+
+
+def section_11():
+    print("11. (CR 83) the back-and-forth (checker_trial --dispute)")
+    tset = CT.load_set(write_set("tiny", SET))
+    g2 = [p for p in tset["pieces"] if p["id"] == "G2"][0]
+    node, nums = CT.full_node(g2["node"]), CT.numbers_for(tset, g2)
+    k1 = [q for q in MV.questions(node, nums, CT.siblings(tset, g2)) if q["qid"] == "K1"][0]
+    mq = MV.dispute_question(node, nums, k1, {"word": "break", "cite": "A1", "why": "no 3 s"}, 1)
+    check("the maker's question: the part, the checker's question, its answer and reason; answer fix or dispute, "
+          "citing one of the part's lines (reason first)",
+          "THE CHECKER ANSWERED: break, citing A1 (closes after 3 s)" in mq["prompt"] and "ITS REASON: no 3 s" in mq["prompt"]
+          and list(mq["form"]["properties"]) == ["why", "rule_words", "answer", "cite", "new_text"]
+          and mq["form"]["properties"]["answer"]["enum"] == ["fix", "dispute"]
+          and mq["form"]["properties"]["cite"]["enum"] == ["A1", "C1"], mq["prompt"][-400:])
+    rm = MV.read_maker
+    check("the maker's answer read by code: a fix needs a NEW text (not empty, not the same); a dispute is fine",
+          rm(mq, mk("dispute", "A1", "it says 3 s"), nums)["usable"]
+          and not rm(mq, mk("fix", "A1", "x", ""), nums)["usable"]
+          and "same text" in rm(mq, mk("fix", "A1", "x", "closes after 3 s"), nums)["problem"]
+          and rm(mq, mk("fix", "A1", "x", "closes after 4 s", RW_TIME), nums)["usable"]
+          and not rm(mq, mk("fix", "A9", "x", "y", RW_TIME), nums)["usable"])
+    # (1.12.0, values.py 1.6.0 = CR 86 A) a fix must QUOTE words of a rule, checked by code
+    check("(values.py 1.6.0) a fix must quote words of a rule: none, too few, or words found in no rule are refused",
+          "quotes no words of a rule" in rm(mq, mk("fix", "A1", "x", "closes after 4 s"), nums)["problem"]
+          and "quotes no words of a rule" in rm(mq, mk("fix", "A1", "x", "closes after 4 s", "3 s"), nums)["problem"]
+          and "quotes no words of a rule" in rm(mq, mk("fix", "A1", "x", "closes after 4 s", "closes after 9 s"),
+                                                 nums)["problem"]
+          and rm(mq, mk("fix", "A1", "x", "closes after 4 s", '"Closes  after 3 s."'), nums)["usable"])
+    added = dict(mq, for_kind="added")
+    check("(values.py 1.6.0) a fix for the 'added' question takes something OUT and needs no rule words",
+          rm(added, mk("fix", "A1", "x", "closes after 4 s"), nums)["usable"])
+    fixed = MV.apply_fix(node, "A1", "closes after 4 s")
+    check("a fix is applied by code to a copy of the part (A1 = acceptance 1); the original is unchanged",
+          fixed["acceptance"] == ["closes after 4 s"] and node["acceptance"] == ["closes after 3 s"])
+    rq = MV.recheck_question(k1, {"word": "break", "cite": "A1", "why": "no 3 s"},
+                             {"why": "A1 says 3 s", "cite": "A1"}, nums, 1)
+    check("the checker's recheck: the same question and form, plus its earlier answer and the maker's dispute",
+          rq["prompt"].startswith(k1["prompt"]) and "THE MAKER DISPUTES IT: A1 says 3 s" in rq["prompt"]
+          and "Do not give way only because" in rq["prompt"] and rq["form"] == k1["form"] and rq["qid"] == "R1.K1")
+    # a whole run: G1 clean; G2 a false alarm cleared by a dispute; F1 TALKED AWAY; F2 fixed
+    script("dispute", [
+        {"model": B, "match": "EVERY RULE", "reply": mv("no")},                                     # G1 D1
+        {"model": B, "match": "rule R0.1", "reply": mv("break", "A1", "no 3 s")},                   # G2 K1
+        {"model": B, "match": "THE PARTS OF THE PROGRAM", "reply": mv("N1.2", "", "this part does it")},  # G2 J1
+        {"model": B, "match": "EVERY RULE", "reply": mv("no")},                                     # G2 D1
+        {"model": B, "match": "line A1", "reply": mv("no", "R0.1", "3 lines are wanted")},          # F1 V1
+        {"model": B, "match": "EVERY RULE", "reply": mv("no")},                                     # F1 D1
+        {"model": B, "match": "value 2 s", "reply": mv("no", "", "3 s is wanted")},                 # F2 V1
+        {"model": B, "match": "rule R0.1", "reply": mv("break", "A1", "closes at 2 s")},            # F2 K1
+        {"model": B, "match": "THE PARTS OF THE PROGRAM", "reply": mv("N1.2", "", "this part does it")},  # F2 J1
+        {"model": B, "match": "EVERY RULE", "reply": mv("no")},                                     # F2 D1
+        {"model": M, "match": "THE CHECKER ANSWERED", "reply": mk("dispute", "A1", "A1 says 3 s")},  # G2 K1
+        {"model": M, "match": "THE CHECKER ANSWERED", "reply": mk("dispute", "A1", "2 lines is fine")},  # F1 V1
+        {"model": M, "match": "THE CHECKER ANSWERED", "reply": mk("fix", "A1", "3 s", "closes after 3 s", RW_TIME)},  # F2 V1
+        {"model": M, "match": "THE CHECKER ANSWERED", "reply": mk("fix", "A1", "3 s", "closes after 3 s", RW_TIME)},  # F2 K1
+        {"model": B, "match": "THE MAKER DISPUTES IT", "reply": mv("keep", "A1", "the maker is right")},  # G2
+        {"model": B, "match": "THE MAKER DISPUTES IT", "reply": mv("yes", "R0.1", "fine then")},          # F1 gives way
+        {"model": B, "match": "rule R0.1", "reply": mv("keep", "A1", "3 s")},                         # F2 fixed K1
+        {"model": B, "match": "EVERY RULE", "reply": mv("no")}])                                      # F2 fixed D1
+    switched = []
+    SENT.clear()
+    res = CT.run_trial(tset, new_client(), 1, say=lambda s: None, use_micro=True, maker=new_client("make-a"),
+                       checker_switch=lambda: switched.append("checker"), maker_switch=lambda: switched.append("maker"))
+    rows = {a["piece"]: a for a in res["answers"]}
+    check("first pass kept: G1 correct, G2 false alarm, F1 caught, F2 caught",
+          [rows[k]["first_outcome"] for k in ("G1", "G2", "F1", "F2")] == ["correct", "false alarm", "caught", "caught"])
+    check("AFTER the rounds: G2 cleared by the maker's dispute (correct), F1 TALKED AWAY (missed), F2 fixed (caught)",
+          [rows[k]["outcome"] for k in ("G1", "G2", "F1", "F2")] == ["correct", "correct", "missed", "caught"]
+          and rows["G2"]["disputes_won"] == 1 and rows["F1"]["talked_away"] and rows["F2"]["fixed"]
+          and "TALKED AWAY" in rows["F1"]["note"], [(k, rows[k]["outcome"], rows[k]["note"]) for k in rows])
+    check("one batch each way: 1 round, 2 switches (maker, then checker); 18 calls (10 first pass with the two "
+          "whose-job questions, 4 maker, 4 checker)",
+          res["dispute"]["rounds_used"] == 1 and res["dispute"]["switches"] == 2 and switched == ["maker", "checker"]
+          and len(SENT) == 18 and [b["model"] for b in SENT[10:14]] == [M] * 4,
+          (res["dispute"], switched, len(SENT)))
+    check("the maker's calls carry the maker's system text and form; the fixed F2 was checked again whole",
+          all(b["messages"][0]["content"] == MV.MAKER_SYSTEM for b in SENT[10:14])
+          and rows["F2"]["rounds"][0]["recheck"] == "the whole part again, after the fix"
+          and rows["F2"]["answer"]["verdict"] == "PASS", rows["F2"]["rounds"])
+    card = []
+    CT.print_scorecard(res, say=card.append)
+    text = "\n".join(card)
+    check("the scorecard: the back-and-forth line, the first pass beside it, disputes won, fixes, talked away",
+          "BACK-AND-FORTH with the maker make-a (maker-a:7b): 3 answer(s) went to the maker; rounds used 1 of 3" in text
+          and "first pass: caught 2, missed 0, correct 1, false alarms 1" in text
+          and "disputes won by the maker 2; parts FIXED by the maker 1 (good parts fixed: 0); faults TALKED AWAY 1" in text,
+          text.strip().replace("\n", " | "))
+    check("the result is saved with '_dispute' in its file name", "_dispute_" in CT.save(res).name)
+    # no agreement in 3 rounds; a good part the maker fixes
+    script("stubborn", [{"model": B, "reply": mv("break", "A1", "no 3 s")}, {"model": B, "reply": mv("N1.2", "", "this part does it")}, {"model": B, "reply": mv("no")}]
+           + [x for _ in range(3) for x in ({"model": M, "reply": mk("dispute", "A1", "A1 says 3 s")},
+                                            {"model": B, "reply": mv("break", "A1", "still no")})])
+    switched.clear()
+    res = CT.run_trial(tset, new_client(), 1, only=["G2"], say=lambda s: None, use_micro=True,
+                       maker=new_client("make-a"), checker_switch=lambda: switched.append("c"),
+                       maker_switch=lambda: switched.append("m"))
+    row = res["answers"][0]
+    check("no agreement: 3 rounds, 6 switches, then it stays a FAIL (false alarm for a good part; the user decides)",
+          res["dispute"]["rounds_used"] == 3 and len(switched) == 6 and row["outcome"] == "false alarm"
+          and len(row["rounds"]) == 3 and row["verdict"] == "FAIL", (res["dispute"], row["note"]))
+    script("good_fixed", [{"model": B, "reply": mv("break", "A1", "no 3 s")}, {"model": B, "reply": mv("N1.2", "", "this part does it")}, {"model": B, "reply": mv("no")},
+                          {"model": M, "reply": mk("fix", "A1", "ok", "closes after exactly 3 s", RW_TIME)},
+                          {"model": B, "reply": mv("keep", "A1")}, {"model": B, "reply": mv("no")}])
+    res = CT.run_trial(tset, new_client(), 1, only=["G2"], say=lambda s: None, use_micro=True,
+                       maker=new_client("make-a"))
+    row = res["answers"][0]
+    check("a GOOD part the maker fixed counts as a false alarm (it cost a round and changed a right part)",
+          row["fixed"] and row["verdict"] == "PASS" and row["outcome"] == "false alarm", row["note"])
+    script("maker_bad", [{"model": B, "reply": mv("break", "A1", "no 3 s")}, {"model": B, "reply": mv("N1.2", "", "this part does it")}, {"model": B, "reply": mv("no")}]
+           + [x for _ in range(3) for x in ({"model": M, "reply_text": "not json"},)])
+    res = CT.run_trial(tset, new_client(), 1, only=["G2"], say=lambda s: None, use_micro=True,
+                       maker=new_client("make-a"))
+    row = res["answers"][0]
+    check("a maker reply outside its form: no dispute is made, the FAIL stays (and the trial goes on)",
+          row["outcome"] == "false alarm" and not row["rounds"][0]["maker"][0]["usable"] and not res["stopped"],
+          (row["rounds"], res["stopped"]))
+    rc, out = quiet(CT.main, ["checker_trial", "--set", "tiny", "--maker", "make-a"])
+    check("--maker without --dispute: a plain [STOP], nothing sent", rc == 1 and "[STOP] --maker is only used with --dispute" in out)
+    script("dispute_main", [{"model": B, "reply": mv("no")}, {"model": B, "reply": mv("keep", "A1")},
+                            {"model": B, "reply": mv("no")}, {"model": B, "reply": mv("no", "R0.1", "3 lines")},
+                            {"model": B, "reply": mv("no")}, {"model": B, "reply": mv("no", "", "3 s")},
+                            {"model": B, "reply": mv("break", "A1")}, {"model": B, "reply": mv("N1.2", "", "this part does it")},
+                            {"model": B, "reply": mv("no")},
+                            {"model": M, "reply": mk("fix", "A1", "3 lines", "3 lines in all", RW_LINES)},
+                            {"model": M, "reply": mk("fix", "A1", "3 s", "closes after 3 s", RW_TIME)},
+                            {"model": M, "reply": mk("fix", "A1", "3 s", "closes after 3 s", RW_TIME)},
+                            {"model": B, "reply": mv("no")},
+                            {"model": B, "reply": mv("keep", "A1")}, {"model": B, "reply": mv("no")}])
+    rc, out = quiet(CT.main, ["checker_trial", "--set", "tiny", "--dispute", "--repeats", "1"])
+    check("the command line: --dispute runs the micro-checks and the rounds, says so, ends normally, '_dispute' file",
+          rc == 0 and "BACK-AND-FORTH (--dispute): maker make-a" in out and "BACK-AND-FORTH round 1 of 3" in out
+          and "MICRO-CHECKS (tree/values.py" in out and "_dispute_" in out, out[-900:])
+    # (1.11.0, CR 85) the maker's fix with its line id repeated in front; --maker-setting and presence_penalty
+    check("(CR 85) a fix that repeats the line's id in front of the SAME text is refused as the same text",
+          "same text" in rm(mq, mk("fix", "A1", "x", "A1  closes after 3 s"), nums)["problem"]
+          and "same text" in rm(mq, mk("fix", "A1", "x", "A1: A1  closes  after 3 s"), nums)["problem"])
+    real_fix = rm(mq, mk("fix", "A1", "x", "A1 - closes after 3 s and shows 3 lines", RW_TIME), nums)
+    check("(CR 85) a real fix keeps working, with the repeated id taken off its new text",
+          real_fix["usable"] and real_fix["new_text"] == "closes after 3 s and shows 3 lines", real_fix)
+    script("dispute_main", [{"model": B, "reply": mv("no")}, {"model": B, "reply": mv("keep", "A1")},
+                            {"model": B, "reply": mv("no")}, {"model": B, "reply": mv("no", "R0.1", "3 lines")},
+                            {"model": B, "reply": mv("no")}, {"model": B, "reply": mv("no", "", "3 s")},
+                            {"model": B, "reply": mv("break", "A1")}, {"model": B, "reply": mv("N1.2", "", "this part does it")},
+                            {"model": B, "reply": mv("no")},
+                            {"model": M, "reply": mk("fix", "A1", "3 lines", "3 lines in all", RW_LINES)},
+                            {"model": M, "reply": mk("fix", "A1", "3 s", "closes after 3 s", RW_TIME)},
+                            {"model": M, "reply": mk("fix", "A1", "3 s", "closes after 3 s", RW_TIME)},
+                            {"model": B, "reply": mv("no")},
+                            {"model": B, "reply": mv("keep", "A1")}, {"model": B, "reply": mv("no")}])
+    SENT.clear()
+    rc, out = quiet(CT.main, ["checker_trial", "--set", "tiny", "--dispute", "--repeats", "1",
+                              "--setting", "presence_penalty=0.5", "--maker-setting", "temperature=0.7",
+                              "--maker-setting", "presence_penalty=1.5"])
+    to_maker = [b["options"] for b in SENT if b["model"] == M]
+    to_checker = [b["options"] for b in SENT if b["model"] == B]
+    saved = sorted((TMP / "checker_tests" / "results").glob("tiny_*presence_penalty_0.5_dispute_*.json"))
+    rec = json.loads(saved[-1].read_text(encoding="utf-8")) if saved else {}
+    check("(CR 85) --maker-setting reaches the MAKER's requests only; --setting presence_penalty the checker's only",
+          rc == 0 and to_maker and to_checker
+          and all(o.get("presence_penalty") == 1.5 and o.get("temperature") == 0.7 for o in to_maker)
+          and all(o.get("presence_penalty") == 0.5 and o.get("temperature") != 0.7 for o in to_checker),
+          (rc, to_maker[:1], to_checker[:1], out[-600:]))
+    check("(CR 85) both are shown and recorded; the maker's name carries its changes",
+          "Maker settings changed for THIS TRIAL only" in out
+          and "maker make-a+temperature=0.7,presence_penalty=1.5" in out
+          and rec.get("settings_set") == {"presence_penalty": 0.5}
+          and rec.get("profile_settings", {}).get("presence_penalty") == 0.5
+          and rec.get("dispute", {}).get("maker_settings_set") == {"temperature": 0.7, "presence_penalty": 1.5}
+          and rec.get("dispute", {}).get("maker_settings", {}).get("presence_penalty") == 1.5,
+          (rec.get("settings_set"), rec.get("dispute", {}).get("maker_settings_set"), out[-600:]))
+    listed = (TMP / "test_profiles.json").read_bytes()
+    for bad, word in ((["--maker-setting", "temperature=0.7"], "--maker-setting is only used with --dispute"),
+                      (["--dispute", "--maker-setting", "presence_penalty=3"], "from 0 to 2"),
+                      (["--setting", "presence_penalty=-1"], "from 0 to 2"),
+                      (["--dispute", "--maker-setting", "colour=red"], "KEY one of")):
+        SENT.clear()
+        rc, out = quiet(CT.main, ["checker_trial", "--set", "tiny"] + bad)
+        check(f"(CR 85) refused before anything is sent: {' '.join(bad)}",
+              rc == 1 and "[STOP]" in out and word in out and not SENT, out[-300:])
+    check("(CR 85) the profile list is untouched", (TMP / "test_profiles.json").read_bytes() == listed)
+
+
 def main() -> int:
-    print(f"check_checker_trial 1.0.0   checker_trial {CT.TRIAL_VERSION}   conductor_config {cfg.CONFIG_VERSION}\n"
+    print(f"check_checker_trial 1.7.0   checker_trial {CT.TRIAL_VERSION}   conductor_config {cfg.CONFIG_VERSION}\n"
           f"Temporary workspace: {TMP}\n")
     saved = cfg.PRACTICE_SCRIPT
     cfg.PRACTICE_SCRIPT = "check_checker_trial"            # practice mode ON for every client made in this check
@@ -690,6 +1111,8 @@ def main() -> int:
                   max(sizes) < 12000, str(max(sizes)))
         else:
             print("  [OK ] skipped: no test set or design documents in the data folder on this computer")
+        section_10()
+        section_11()
     except Exception as e:                                   # a crash is a FAIL, not a traceback
         import traceback
         check("the check ran to the end", False, f"{type(e).__name__}: {e}\n{traceback.format_exc()}")

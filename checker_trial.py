@@ -1,6 +1,6 @@
 r"""checker_trial.py - the KNOWN-FAULT TEST of the tree's checker (backlog B3; roadmap.md sections 38 item 4, 39.6).
 
-VERSION 1.5.0  (2026-12-05, CR 75; 1.4.0 CR 61; 1.3.0 CR 60; 1.2.0 CR 59; 1.1.0 CR 58; 1.0.0 CR 56)
+VERSION 1.9.0  (2026-12-06, CR 86; 1.8.0 CR 85; 1.7.0 CR 83; 1.6.0 CR 79; 1.5.0 CR 75; 1.4.0 CR 61; 1.3.0 CR 60; 1.2.0 CR 59; 1.1.0 CR 58; 1.0.0 CR 56)
 
 What it does
   Measures a checker BEFORE it is trusted. It sends a frozen set of planned parts (a "checker test set", DATA in
@@ -45,6 +45,27 @@ Usage (from C:\AI\Orchestrator\code):
                                                            Costs one Gemini request per check (36 for 3 repeats).
     python checker_trial.py --no-code-rules                (1.4.0) every part goes to the checker, even one the
                                                            code rules already fail (the model alone)
+    python checker_trial.py --micro                        (1.6.0) the checker in SMALL STEPS (tree/values.py, roadmap
+                                                           39.16): code finds the values and picks the rules, the
+                                                           checker answers one short question per call, code decides
+                                                           the verdict. Trial only - the tree keeps its one big check.
+    python checker_trial.py --dispute                      (1.7.0) --micro plus THE BACK-AND-FORTH: every FAIL goes to
+                                                           the maker (Qwen, the local_planner role; --maker PROFILE),
+                                                           which answers FIX or DISPUTE; the checker checks again.
+                                                           At most 3 rounds; one model switch each way per round
+                                                           (all failures in one batch). The bar is scored AFTER the
+                                                           rounds; the first pass is shown beside it.
+    python checker_trial.py --dispute --maker-setting temperature=0.7 --maker-setting presence_penalty=1.5
+                                                           (1.8.0) change the MAKER's settings for this trial only,
+                                                           as --setting does for the checker (same keys). Only with
+                                                           --dispute. presence_penalty (0 to 2; both options, Pinky
+                                                           profiles only) is a trial-only setting: the profile list
+                                                           cannot hold it, so it is added to the requests here and
+                                                           recorded in the result.
+    python checker_trial.py --dispute --values a           (1.9.0) use a TRIAL COPY of tree/values.py for the
+                                                           micro-checks: tree/values_NAME.py (CR 86: a, b, ab).
+                                                           Only with --micro or --dispute. Shown, recorded
+                                                           (values_module) and put in the result's file name.
     python checker_trial.py --compare FILE_A FILE_B        two saved results side by side (file names from
                                                            data\checker_tests\results\, or full paths)
 A trial that ran to its end exits 0 whether or not the checker met the bar: missing the bar is a RESULT, not a
@@ -52,6 +73,42 @@ program fault. A machine problem (Pinky away, a failed model switch) STOPS the t
 
 CHANGELOG
 ---------
+1.9.0  2026-12-06  CR 86 (the user, 01:51-01:54: "a file for A, a file for B, a file with A and B ... back to back
+                   overnight"): --values NAME picks a trial copy tree/values_NAME.py instead of tree/values.py for
+                   the micro-checks and the back-and-forth (the name: letters, digits and _ only; the file must be
+                   there). Only with --micro or --dispute. The copy's version is shown, the module is recorded in
+                   the result (values_module, values_version) and named in the result's file name
+                   ("_values-NAME"), so the overnight results cannot be mixed up. tree/values.py is not changed.
+1.8.0  2026-12-06  CR 85 (the user, 00:56: "allow presence_penalty to only work as part of command line ... before
+                   changing ALL the profiles"): after the --dispute run with Qwen's thinking OFF (00:08-00:44: 3.7
+                   times faster, but G1 failed 2 of 3 - Qwen repeated one dispute word for word and gave way more
+                   often), Qwen's own advice for thinking OFF (temperature 0.7, top_p 0.8, top_k 20,
+                   presence_penalty 1.5) is tried from the command line first. --maker-setting KEY=VALUE: the
+                   maker's settings for this trial only (only with --dispute), shown, put in the maker's name and
+                   recorded (dispute.maker_settings_set). presence_penalty joins the keys of --setting and
+                   --maker-setting: the profile list is not changed, so it is sent with every request of that
+                   client and recorded (settings_set / profile_settings). The maker's fix is read by tree/values.py
+                   1.5.0 (a repeated line id is taken off). The profile list itself is never changed.
+1.7.0  2026-12-05  CR 83 (the user, 21:43-21:47: option 2, points 1-4): --dispute (implies --micro) and --maker.
+                   After the first pass of every repeat, THE BACK-AND-FORTH: every part answer that failed goes to
+                   the MAKER with each failed question, the checker's answer and its reason; the maker answers FIX
+                   (one line's new text) or DISPUTE (cites the line that meets the rule). Fixes are applied by code
+                   and the whole part is checked again; disputes go back to the checker with the same question and
+                   the maker's argument. At most 3 rounds (MAX_ROUNDS); all failures of all repeats in ONE batch per
+                   round, so one switch to the maker and one back per round (the one-model rule). Scoring after the
+                   rounds (the user's point 4): a fault cleared by a dispute alone is MISSED ("talked away"); a good
+                   part that the maker FIXED counts as a false alarm (it cost a round and changed a right part);
+                   a good part cleared by a dispute is correct. The first-pass outcome of every answer is kept
+                   (first_outcome) and shown beside the final one. Without --dispute nothing changes.
+1.6.0  2026-12-05  CR 79 (roadmap 39.16; the user's answers 19:19 and 19:23): --micro, the checker in small steps
+                   (tree/values.py 1.0.0). Per part: the code rules first (as before), then the VALUE CHECK by code,
+                   then one short question per call (V value, P agree, K keep), then the verdict BY CODE. An answer
+                   outside its little form, or a "yes" / "keep" that cites no valid number, makes the part's answer
+                   not usable. Each answer row records the questions, the flagged values, the picked rules, the
+                   number of calls and the failed questions (failed_numbers = V1, P2, K3 ...); the time and tokens
+                   are those of the whole part (the sum of its calls; the largest prompt and reply). The result
+                   records the mode ("micro" or "one call") and the file name says "_micro". Without --micro the
+                   trial is exactly as in 1.5.0.
 1.5.0  2026-12-05  CR 75 (roadmap 39.15 item 1, backlog A20): the checker answers BY NUMBER (tree/stations 1.4.0,
                    answer form version 3). Each part is judged with its numbers (stations.numbered: the part's A1..,
                    C1.., the design document's rules R<chapter>.<n>), exactly as the tree's planner judges it, so a
@@ -96,6 +153,7 @@ import sys
 import json
 import argparse
 import datetime
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -111,8 +169,9 @@ import gemini_client as _GC                            # noqa: E402
 from tree import stations                              # noqa: E402
 from tree.inspection import escaped_text               # noqa: E402
 from tree.planner import MACHINE_KINDS, design_title   # noqa: E402
+from tree import values as micro                       # noqa: E402   (1.6.0) the checker in small steps
 
-TRIAL_VERSION = "1.5.0"
+TRIAL_VERSION = "1.9.0"
 SET_FORMAT = "orchestrator checker test 1"
 RESULT_FORMAT = "orchestrator checker trial result 1"
 TESTS_DIR = cfg.WORKSPACE_ROOT / "checker_tests"
@@ -120,7 +179,8 @@ RESULTS_DIR = TESTS_DIR / "results"
 DEFAULT_SET = "b3_known_faults"
 BAR_KEYS = ("critical_min_share", "faults_caught_min", "false_alarms_max", "valid_answers_min_share",
             "cut_offs_max", "right_reason_min")
-CUT_KINDS = ("TRUNCATED", "CONTEXT_FULL", "PROMPT_TOO_LARGE")   # the question or the answer was cut off
+CUT_KINDS = ("TRUNCATED", "CONTEXT_FULL", "PROMPT_TOO_LARGE")
+MAX_ROUNDS = 3        # (1.7.0) the back-and-forth: at most this many rounds, then the user (roadmap 39.15 item 3)   # the question or the answer was cut off
 USABLE = ("caught", "missed", "correct", "false alarm")
 # (1.3.0) Gemini problems that are not the model's answer: the trial STOPS (every further call would fail the same way)
 GEMINI_STOP_KINDS = {"NO_KEY", "NO_SDK", "AUTH", "QUOTA", "NETWORK", "SERVER", "BAD_REQUEST", "MODEL_NOT_FOUND"}
@@ -286,10 +346,20 @@ def code_rules(piece: Dict[str, Any]) -> List[str]:
     return [problem for _, problem in escaped_text(full_node(piece["node"]))]
 
 
+def micro_reason_hit(piece: Dict[str, Any], record: Dict[str, Any]) -> bool:
+    """(1.6.0) First guess whether a micro-check FAIL names the planted fault: a keyword in a failed question (what it
+    was about, the checker's line and the cited number)."""
+    failed = [a for a in record.get("asked") or [] if a["qid"] in (record.get("failed") or [])]
+    text = " ".join(f"{a['about']} {a['read'].get('why', '')} {a['read'].get('cite', '')}" for a in failed).lower()
+    return any(str(k).lower() in text for k in piece.get("keywords") or [])
+
+
 def run_trial(test_set: Dict[str, Any], client: LocalPlannerClient, repeats: int, only: Optional[List[str]] = None,
-              say=print, use_code_rules: bool = True) -> Dict[str, Any]:
-    """Every part x every seed, through the tree's real check call. Returns the result record (also when a machine
-    problem stopped it: then 'stopped' holds the message)."""
+              say=print, use_code_rules: bool = True, use_micro: bool = False, maker=None,
+              checker_switch=None, maker_switch=None) -> Dict[str, Any]:
+    """Every part x every seed, through the tree's real check call - or (1.6.0, use_micro) through the micro-checks
+    of tree/values.py. Returns the result record (also when a machine problem stopped it: then 'stopped' holds
+    the message)."""
     pieces = [p for p in test_set["pieces"] if not only or p["id"] in only]
     last: Dict[str, Any] = {}
     real_generate = client.generate
@@ -311,7 +381,7 @@ def run_trial(test_set: Dict[str, Any], client: LocalPlannerClient, repeats: int
             last.clear()
             row = {"piece": p["id"], "seed": seed, "expect": p["expect"], "verdict": None, "answer": None,
                    "outcome": "", "note": "", "reason_hit": False, "cut_off": False, "seconds": None, "prompt_tokens": None,
-                   "reply_tokens": None, "code_rule": False, "failed_numbers": []}
+                   "reply_tokens": None, "code_rule": False, "failed_numbers": [], "calls": None}
             numbers = numbers_for(test_set, p)                     # (1.5.0) the part's lines by number
             found = code_rules(p) if use_code_rules else []
             if found:                           # (1.4.0) as in the tree: the code rule fails it, no checker call
@@ -325,16 +395,34 @@ def run_trial(test_set: Dict[str, Any], client: LocalPlannerClient, repeats: int
                 say(f"  {p['id']:<4} seed {seed}: the CODE RULE says FAIL -> {row['outcome']}"
                     + (" (reason named)" if row["reason_hit"] else "") + f"; {row['note']}")
                 continue
+            calls: List[Dict[str, Any]] = []            # (1.6.0) micro mode: the time and tokens of each call
             try:
-                verdict = stations.check(client, full_node(p["node"]), top_node(design_file, design_text),
-                                         design_text=design_text, siblings=siblings(test_set, p))
-                row["answer"] = verdict
-                judged = stations.read_check(verdict, full_node(p["node"]), numbers) if isinstance(verdict, dict) else {}
-                row["verdict"] = judged.get("verdict")
-                row["failed_numbers"] = judged.get("not_ok_ids") or []
-                row["outcome"], row["note"] = judge(p, verdict, numbers)
-                row["reason_hit"] = row["outcome"] == "caught" and reason_hit(p, verdict)
-            except stations.StationRefused as e:
+                if use_micro:                   # (1.6.0) code + one short question per call + verdict by code
+                    record = micro.micro_check(client, full_node(p["node"]), numbers, siblings(test_set, p),
+                                               on_call=lambda q: calls.append(dict(last)))
+                    row["answer"] = record
+                    row["calls"] = record["calls"]
+                    row["verdict"] = record["verdict"]
+                    row["failed_numbers"] = record["failed"]
+                    row["note"] = record["why"]
+                    if not record["usable"]:
+                        row["outcome"] = "not usable"
+                    elif p["expect"] == "FAIL":
+                        row["outcome"] = "caught" if record["verdict"] == "FAIL" else "missed"
+                    else:
+                        row["outcome"] = "correct" if record["verdict"] == "PASS" else "false alarm"
+                    row["reason_hit"] = row["outcome"] == "caught" and micro_reason_hit(p, record)
+                else:
+                    verdict = stations.check(client, full_node(p["node"]), top_node(design_file, design_text),
+                                             design_text=design_text, siblings=siblings(test_set, p))
+                    row["answer"] = verdict
+                    judged = (stations.read_check(verdict, full_node(p["node"]), numbers)
+                              if isinstance(verdict, dict) else {})
+                    row["verdict"] = judged.get("verdict")
+                    row["failed_numbers"] = judged.get("not_ok_ids") or []
+                    row["outcome"], row["note"] = judge(p, verdict, numbers)
+                    row["reason_hit"] = row["outcome"] == "caught" and reason_hit(p, verdict)
+            except (stations.StationRefused, micro.MicroRefused) as e:
                 row["outcome"], row["note"] = "not usable", f"{e.kind}: {e.message}"
                 row["cut_off"] = e.kind in CUT_KINDS
             except PlannerError as e:
@@ -345,28 +433,189 @@ def run_trial(test_set: Dict[str, Any], client: LocalPlannerClient, repeats: int
                 row["cut_off"] = e.kind in CUT_KINDS
             if not digest:
                 digest = model_digest(client)
-            row["seconds"] = last.get("seconds")
-            row["prompt_tokens"] = last.get("prompt_tokens")
-            row["reply_tokens"] = last.get("output_tokens")
+            if use_micro:                       # (1.6.0) the whole part: the sum of its calls, the largest sizes
+                if last and (not calls or calls[-1] != last):
+                    calls.append(dict(last))    # a last call whose reply was refused (e.g. not JSON) counts too
+                done = [c for c in calls if c]
+                row["seconds"] = sum(c.get("seconds") or 0 for c in done) if done else None
+                row["prompt_tokens"] = max((c.get("prompt_tokens") or 0 for c in done), default=None) or None
+                row["reply_tokens"] = max((c.get("output_tokens") or 0 for c in done), default=None) or None
+            else:
+                row["seconds"] = last.get("seconds")
+                row["prompt_tokens"] = last.get("prompt_tokens")
+                row["reply_tokens"] = last.get("output_tokens")
             answers.append(row)
             shown = row["verdict"] or "-"
             extra = f"; {row['note']}" if row["note"] else ""
             say(f"  {p['id']:<4} seed {seed}: the lines say {shown} -> {row['outcome']}"
                 + (f" (not ok: {', '.join(row['failed_numbers'])})" if row["failed_numbers"] else "")
+                + (f"; {row['calls']} calls" if row["calls"] is not None else "")
                 + (" (reason named)" if row["reason_hit"] else "")
                 + (" - CUT OFF: a setting must be fixed" if row["cut_off"] else "")
                 + (f"; {row['seconds']:.0f} s, {row['prompt_tokens']} prompt tokens" if row["seconds"] is not None else "")
                 + extra)
         if stopped:
             break
+    dispute: Dict[str, Any] = {}
+    if use_micro and maker is not None and not stopped:     # (1.7.0) the back-and-forth, after every first pass
+        try:
+            dispute = dispute_rounds(test_set, pieces, answers, client, maker,
+                                     checker_switch or (lambda: None), maker_switch or (lambda: None), say=say)
+        except PlannerError as e:
+            stopped = f"{e.kind}: {e.message}"
+        dispute.update(maker=maker.profile.name, maker_model=maker.model, rounds_max=MAX_ROUNDS)
     client.generate = real_generate
     return {"format": RESULT_FORMAT, "trial_version": TRIAL_VERSION, "set": test_set["name"],
             "time": datetime.datetime.now().isoformat(timespec="seconds"), "practice": client.practice,
-            "profile": client.profile.name, "profile_settings": client.profile.settings(), "model": client.model,
-            "model_digest": digest, "code_rules": use_code_rules, "repeats": repeats, "only": only or [], "pieces_run": [p["id"] for p in pieces],
+            "profile": client.profile.name, "profile_settings": recorded_settings(client.profile), "model": client.model,
+            "model_digest": digest, "code_rules": use_code_rules, "mode": "micro" if use_micro else "one call", "dispute": dispute, "repeats": repeats, "only": only or [], "pieces_run": [p["id"] for p in pieces],
             "bar": test_set["bar"], "stopped": stopped, "answers": answers,
             "expected": {p["id"]: p["expect"] for p in test_set["pieces"]},
             "critical": [p["id"] for p in test_set["pieces"] if p.get("critical")]}
+
+
+# ====================================================================================== the back-and-forth (1.7.0)
+def _ask(client, system: str, q: Dict[str, Any], row: Dict[str, Any]) -> Any:
+    """One call for the rounds; time and count kept on the row. A machine problem is passed on (it stops the trial);
+    any other refusal comes back as None (the answer is then not usable)."""
+    started = time.monotonic()
+    try:
+        return client.generate_json(system, q["prompt"], purpose=q["purpose"], form=q["form"])
+    except PlannerError as e:
+        if e.kind in MACHINE_KINDS:
+            raise
+        return None
+    finally:
+        row["round_calls"] += 1
+        row["round_seconds"] += time.monotonic() - started
+
+
+def dispute_rounds(test_set: Dict[str, Any], pieces: List[Dict[str, Any]], answers: List[Dict[str, Any]],
+                   checker, maker, checker_switch, maker_switch, say=print,
+                   max_rounds: int = MAX_ROUNDS) -> Dict[str, Any]:
+    """THE BACK-AND-FORTH on every answer row whose micro-check said FAIL (not the code rules' answers: a code rule
+    is exact). Changes the rows in place: outcome = the final outcome, first_outcome = before the rounds, rounds =
+    what was said, fixed, disputes_won, talked_away. Returns {rounds_used, switches}. A machine problem (also a
+    failed model switch) raises PlannerError - the caller stops the trial."""
+    by_id = {p["id"]: p for p in pieces}
+    state: Dict[int, Dict[str, Any]] = {}
+    for i, row in enumerate(answers):
+        row.update(first_outcome=row["outcome"], first_verdict=row["verdict"], rounds=[], fixed=False,
+                   disputes_won=0, talked_away=False, round_calls=0, round_seconds=0.0)
+        rec = row.get("answer")
+        if row["code_rule"] or not isinstance(rec, dict) or not rec.get("usable") or rec.get("verdict") != "FAIL":
+            continue
+        p = by_id[row["piece"]]
+        state[i] = {"piece": p, "node": full_node(p["node"]), "numbers": numbers_for(test_set, p),
+                    "siblings": siblings(test_set, p), "record": rec}
+    open_rows = list(state)
+    switches = rounds_used = 0
+    for rnd in range(1, max_rounds + 1):
+        if not open_rows:
+            break
+        rounds_used = rnd
+        say(f"BACK-AND-FORTH round {rnd} of {max_rounds}: {len(open_rows)} answer(s) with a FAIL go to the maker "
+            f"({maker.profile.name}) in one batch")
+        maker_switch()
+        switches += 1
+        for i in open_rows:                                  # the maker's batch
+            st, row = state[i], answers[i]
+            maker.options["seed"] = row["seed"]
+            qs = {q["qid"]: q for q in micro.questions(st["node"], st["numbers"], st["siblings"])}
+            st["maker"] = []
+            for a in st["record"]["asked"]:
+                if a["qid"] not in st["record"]["failed"] or a["qid"] not in qs:
+                    continue
+                mq = micro.dispute_question(st["node"], st["numbers"], qs[a["qid"]], a["read"], rnd)
+                ans = _ask(maker, micro.MAKER_SYSTEM, mq, row)
+                mread = (micro.read_maker(mq, ans, st["numbers"]) if ans is not None
+                         else {"usable": False, "word": "", "cite": "", "why": "", "new_text": "",
+                               "problem": "the maker's reply was refused (not in the form)"})
+                st["maker"].append({"q": qs[a["qid"]], "checker_read": a["read"], "mread": mread})
+        say(f"BACK-AND-FORTH round {rnd}: the checker ({checker.profile.name}) looks again")
+        checker_switch()
+        switches += 1
+        still: List[int] = []
+        for i in open_rows:                                  # the checker's batch
+            st, row = state[i], answers[i]
+            checker.options["seed"] = row["seed"]
+            entry: Dict[str, Any] = {"round": rnd, "maker": [
+                {"qid": m["q"]["qid"], **{k: m["mread"][k] for k in ("usable", "word", "cite", "why", "new_text",
+                                                                     "problem")}} for m in st["maker"]]}
+            fixes = [m for m in st["maker"] if m["mread"]["usable"] and m["mread"]["word"] == "fix"]
+            if fixes:                                        # a fixed part is checked again, whole
+                node = st["node"]
+                for m in fixes:
+                    try:
+                        node = micro.apply_fix(node, m["mread"]["cite"], m["mread"]["new_text"])
+                    except ValueError:
+                        pass
+                design_file, design_text = test_set["designs"][st["piece"]["design"]]
+                st["node"] = node
+                st["numbers"] = stations.numbered(node, top_node(design_file, design_text), design_text)
+                row["fixed"] = True
+                started = time.monotonic()
+                try:
+                    rec = micro.micro_check(checker, node, st["numbers"], st["siblings"])
+                except PlannerError as e:
+                    if e.kind in MACHINE_KINDS:
+                        raise
+                    rec = {"usable": False, "verdict": None, "failed": [], "asked": [], "calls": 0,
+                           "why": f"{e.kind}: {e.message}"}
+                except micro.MicroRefused as e:
+                    rec = {"usable": False, "verdict": None, "failed": [], "asked": [], "calls": 0,
+                           "why": f"{e.kind}: {e.message}"}
+                row["round_seconds"] += time.monotonic() - started
+                row["round_calls"] += rec.get("calls") or 0
+                entry["recheck"] = "the whole part again, after the fix"
+            else:                                            # each dispute: the same question with the argument
+                rec = dict(st["record"])
+                asked = list(rec["asked"])
+                cleared: List[str] = []
+                for m in st["maker"]:
+                    if not m["mread"]["usable"]:
+                        continue                             # no usable answer from the maker: the FAIL stays
+                    rq = micro.recheck_question(m["q"], m["checker_read"], m["mread"], st["numbers"], rnd)
+                    ans = _ask(checker, micro.MICRO_SYSTEM, rq, row)
+                    rd = micro.read_answer(rq, ans) if ans is not None else {
+                        "usable": False, "word": "", "cite": "", "why": "", "failed": True, "problem": "refused"}
+                    asked.append({"qid": rq["qid"], "kind": "recheck", "about": m["q"]["about"],
+                                  "purpose": rq["purpose"], "answer": ans, "read": rd})
+                    if rd["usable"] and not rd["failed"]:
+                        cleared.append(m["q"]["qid"])
+                        row["disputes_won"] += 1
+                failed = [q for q in rec["failed"] if q not in cleared]
+                rec.update(asked=asked, failed=failed, verdict="FAIL" if failed else "PASS", usable=True,
+                           why=rec.get("why", "") if failed else f"cleared by the maker's dispute ({', '.join(cleared)})")
+                entry["recheck"] = {"cleared": cleared, "still_failed": failed}
+            st["record"] = rec
+            entry["verdict"] = rec.get("verdict") if rec.get("usable") else "not usable"
+            row["rounds"].append(entry)
+            row["answer"] = rec
+            if rec.get("usable") and rec.get("verdict") == "FAIL":
+                still.append(i)
+        open_rows = still
+    for i, st in state.items():                              # the final outcome, after the rounds
+        row, rec = answers[i], st["record"]
+        row["verdict"] = rec.get("verdict")
+        row["failed_numbers"] = rec.get("failed") or []
+        if not rec.get("usable"):
+            row["outcome"] = "not usable"
+        elif row["expect"] == "FAIL":
+            row["outcome"] = "caught" if (rec["verdict"] == "FAIL" or row["fixed"]) else "missed"
+            row["talked_away"] = row["outcome"] == "missed"
+        else:
+            row["outcome"] = "correct" if (rec["verdict"] == "PASS" and not row["fixed"]) else "false alarm"
+        row["note"] = (f"after {len(row['rounds'])} round(s): {row['outcome']}"
+                       + (" (the maker FIXED the part)" if row["fixed"] else "")
+                       + (f"; disputes won {row['disputes_won']}" if row["disputes_won"] else "")
+                       + (" - TALKED AWAY" if row["talked_away"] else "")
+                       + (f"; still failing: {', '.join(row['failed_numbers'])}" if row["verdict"] == "FAIL" else ""))
+        if row["seconds"] is not None:
+            row["seconds"] += row["round_seconds"]
+        if row["calls"] is not None:
+            row["calls"] += row["round_calls"]
+    return {"rounds_used": rounds_used, "switches": switches}
 
 
 # ====================================================================================== the score
@@ -446,12 +695,32 @@ def print_scorecard(result: Dict[str, Any], say=print) -> Dict[str, Any]:
     for r in s["rows"]:
         say(f"  {r['piece']:<5}{r['expect']:<10}{r['caught']:>7}{r['missed']:>7}{r['correct']:>8}{r['false alarm']:>10}"
             f"{r['not usable']:>11}{r['reason']:>7}")
+    micro_mode = result.get("mode") == "micro"
+    if micro_mode:
+        n_calls = [a["calls"] for a in result["answers"] if a.get("calls") is not None]
+        say(f"  MICRO-CHECKS (tree/values.py): {sum(n_calls)} model calls, "
+            + (f"{sum(n_calls) / len(n_calls):.1f} per part on average" if n_calls else "none"))
     say(f"  answers {s['answers']}, usable {s['usable_share']:.0%}, cut off {s['cut_offs']}"
-        + (f", {s['seconds_avg']:.1f} s per check on average" if s["seconds_avg"] is not None else "")
+        + (f", {s['seconds_avg']:.1f} s per {'part (all its calls)' if micro_mode else 'check'} on average"
+           if s["seconds_avg"] is not None else "")
         + (f", largest prompt {s['prompt_tokens_max']} tokens"
            + (f" of a {ps.get('num_ctx')}-token window" if ps.get("num_ctx") else "") if s["prompt_tokens_max"] else "")
         + (f", largest reply {s['reply_tokens_max']} tokens"
            + (f" of a {cap}-token cap" if cap else "") if s["reply_tokens_max"] else ""))
+    d = result.get("dispute") or {}
+    if d:                                                   # (1.7.0) the back-and-forth
+        rows = [a for a in result["answers"] if "first_outcome" in a]
+        first = {k: sum(a["first_outcome"] == k for a in rows) for k in ("caught", "missed", "correct", "false alarm")}
+        went = [a for a in rows if a.get("rounds")]
+        say(f"  BACK-AND-FORTH with the maker {d.get('maker')} ({d.get('maker_model')}): {len(went)} answer(s) went "
+            f"to the maker; rounds used {d.get('rounds_used', 0)} of {d.get('rounds_max')}; model switches "
+            f"{d.get('switches', 0)}; {sum(a['round_calls'] for a in rows)} more calls, "
+            f"{sum(a['round_seconds'] for a in rows):.0f} s")
+        say(f"    first pass: caught {first['caught']}, missed {first['missed']}, correct {first['correct']}, "
+            f"false alarms {first['false alarm']}   (the table above and the bar: AFTER the rounds)")
+        say(f"    disputes won by the maker {sum(a['disputes_won'] for a in rows)}; parts FIXED by the maker "
+            f"{sum(a['fixed'] for a in rows)} (good parts fixed: {sum(a['fixed'] and a['expect'] == 'PASS' for a in rows)}); "
+            f"faults TALKED AWAY {sum(a['talked_away'] for a in rows)}")
     if s["code_rule_answers"]:
         say(f"  {s['code_rule_answers']} of {s['answers']} answers came from the CODE RULES (the checker was not asked, "
             "as in a real tree)")
@@ -477,7 +746,10 @@ def print_scorecard(result: Dict[str, Any], say=print) -> Dict[str, Any]:
 def save(result: Dict[str, Any]) -> Path:
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M%S")
-    name = file_part(result["profile"])
+    name = file_part(result["profile"]) + ("_dispute" if result.get("dispute") else
+                                            ("_micro" if result.get("mode") == "micro" else ""))
+    if result.get("values_module", "tree.values") != "tree.values":      # (1.9.0) a trial copy
+        name += "_values-" + result["values_module"].rsplit("_", 1)[-1]
     path = RESULTS_DIR / f"{result['set']}_{name}_{stamp}.json"
     n = 2
     while path.exists():
@@ -532,10 +804,11 @@ def compare(a: Dict[str, Any], b: Dict[str, Any], say=print) -> None:
 
 # ====================================================================================== command line
 SET_KEYS = {"temperature": float, "top_p": float, "top_k": int, "num_predict": int, "num_ctx": int, "timeout": float,
-            "think": "think", "max_tokens": int}
+            "think": "think", "max_tokens": int, "presence_penalty": float}
+EXTRA_KEYS = ("presence_penalty",)                # (1.8.0) trial-only: sent with the requests, not part of a profile
 
 
-def apply_set(profile, values: List[str]):
+def apply_set(profile, values: List[str], flag: str = "--setting"):
     """(1.2.0) The profile with --setting KEY=VALUE changes, for this trial only. Returns (profile, {key: value}).
     Raises TrialError with a plain message. The changed profile must pass the same checks as the list."""
     if not values:
@@ -545,9 +818,9 @@ def apply_set(profile, values: List[str]):
         key, sep, raw = item.partition("=")
         key, raw = key.strip(), raw.strip()
         if not sep or key not in SET_KEYS:
-            raise TrialError(f"--setting {item}: write KEY=VALUE with KEY one of {', '.join(SET_KEYS)}.")
+            raise TrialError(f"{flag} {item}: write KEY=VALUE with KEY one of {', '.join(SET_KEYS)}.")
         if key in changes:
-            raise TrialError(f"--setting {key} is given twice.")
+            raise TrialError(f"{flag} {key} is given twice.")
         kind = SET_KEYS[key]
         try:
             if kind == "think":
@@ -556,22 +829,44 @@ def apply_set(profile, values: List[str]):
                 value = kind(raw)
         except (KeyError, ValueError):
             want = "true, false or null" if kind == "think" else ("a whole number" if kind is int else "a number")
-            raise TrialError(f"--setting {item}: the value must be {want}.")
+            raise TrialError(f"{flag} {item}: the value must be {want}.")
         changes[key] = value
+    extra = {k: changes[k] for k in EXTRA_KEYS if k in changes}       # (1.8.0)
+    if extra and not profile.is_local:
+        raise TrialError(f"{flag} presence_penalty: only for a Pinky (ollama) profile.")
+    if "presence_penalty" in extra and not 0 <= extra["presence_penalty"] <= 2:
+        raise TrialError(f"{flag} presence_penalty: the value must be from 0 to 2.")
     try:
         data = json.loads(Path(cfg.MODEL_PROFILES_PATH).read_text(encoding="utf-8"))
         raw_profile = dict(data["profiles"][profile.name])
     except Exception as e:
         raise TrialError(f"Cannot read the profile {profile.name} from {cfg.MODEL_PROFILES_PATH}: {e}")
-    raw_profile.update(changes)
+    raw_profile.update({k: v for k, v in changes.items() if k not in extra})
     try:
         _MP._check_profile(profile.name, raw_profile)
     except _MP.ProfileError as e:
-        raise TrialError(f"--setting: {e}")
+        raise TrialError(f"{flag}: {e}")
     changed = _MP.Profile(profile.name, raw_profile)
+    changed.extra_options = extra                  # (1.8.0) added to the client's requests by with_extra()
     changed.name = profile.name + "+" + ",".join(f"{k}={str(v).lower() if isinstance(v, bool) or v is None else v}"
                                                 for k, v in changes.items())
     return changed, changes
+
+
+def with_extra(client):
+    """(1.8.0) The trial-only settings of the client's profile (presence_penalty) added to every request it sends
+    (Ollama's options) and to the recorded settings. Returns the client."""
+    extra = dict(getattr(client.profile, "extra_options", None) or {})
+    if extra:
+        client.options.update(extra)
+    return client
+
+
+def recorded_settings(profile) -> Dict[str, Any]:
+    """(1.8.0) profile.settings() plus the trial-only settings."""
+    out = profile.settings()
+    out.update(getattr(profile, "extra_options", None) or {})
+    return out
 
 
 def file_part(name: str) -> str:
@@ -655,7 +950,7 @@ def make_client(profile, log_path: Path):
                              "Turn practice mode off or pick a Pinky profile.")
         return GeminiCheckerDoor(profile, log_path)
     import tree_plan                                   # its switch step is the one the tree uses
-    client = LocalPlannerClient(profile=profile, log_path=log_path)
+    client = with_extra(LocalPlannerClient(profile=profile, log_path=log_path))
     client.switch = tree_plan.switch_step(profile)     # once, before the first call
     return client
 
@@ -671,6 +966,17 @@ def main(argv=None) -> int:
                     help="(trial only) change one setting of the checker profile for this run, e.g. temperature=1.0")
     ap.add_argument("--no-code-rules", action="store_true",
                     help="(1.4.0) send every part to the checker, even one the code rules already fail")
+    ap.add_argument("--micro", action="store_true",
+                    help="(1.6.0) the checker in small steps: value check by code, one short question per call")
+    ap.add_argument("--dispute", action="store_true",
+                    help="(1.7.0) --micro plus the back-and-forth: every FAIL goes to the maker (FIX or DISPUTE), "
+                         "the checker checks again; at most 3 rounds")
+    ap.add_argument("--maker", default="", help="(1.7.0) the maker profile for --dispute (default: the local_planner "
+                                                "role's profile)")
+    ap.add_argument("--maker-setting", dest="maker_set_values", action="append", default=[], metavar="KEY=VALUE",
+                    help="(1.8.0, trial only, with --dispute) change one setting of the maker profile for this run")
+    ap.add_argument("--values", default="", metavar="NAME",
+                    help="(1.9.0, trial only, with --micro or --dispute) use tree/values_NAME.py, e.g. a, b, ab")
     ap.add_argument("--compare", nargs=2, metavar=("FILE_A", "FILE_B"), help="two saved results side by side")
     args = ap.parse_args(argv[1:] if argv else None)
     print(f"checker_trial {TRIAL_VERSION}")
@@ -702,6 +1008,48 @@ def main(argv=None) -> int:
             print(f"[STOP] {e}")
             return 1
         profile, changes = apply_set(profile, args.set_values)
+        global micro                                    # (1.9.0) --values: a trial copy of tree/values.py
+        if args.values:
+            if not (args.micro or args.dispute):
+                print("[STOP] --values is only used with --micro or --dispute.")
+                return 1
+            if not re.fullmatch(r"[A-Za-z0-9_]+", args.values) or \
+                    not (Path(__file__).resolve().parent / "tree" / f"values_{args.values}.py").is_file():
+                print(f"[STOP] --values {args.values}: there is no file tree\\values_{args.values}.py")
+                return 1
+            import importlib
+            micro = importlib.import_module(f"tree.values_{args.values}")
+        else:
+            import tree.values as _default_values
+            micro = _default_values
+        maker_profile = None
+        maker_changes: Dict[str, Any] = {}
+        if args.dispute:                                # (1.7.0) the back-and-forth needs the micro-checks
+            args.micro = True
+            if not profile.is_local:
+                print("[STOP] --dispute needs a Pinky checker profile (the rounds switch models on Pinky).")
+                return 1
+            try:
+                m_over = {"local_planner": [args.maker]} if args.maker.strip() else {}
+                _MP.check_use(cfg.MODEL_PROFILES, m_over, ("local_planner",))
+                maker_profile = cfg.MODEL_PROFILES.one("local_planner", m_over)
+            except _MP.ProfileError as e:
+                print(f"[STOP] {e}")
+                return 1
+            if not maker_profile.is_local:
+                print("[STOP] --maker must be a Pinky profile.")
+                return 1
+            maker_profile, maker_changes = apply_set(maker_profile, args.maker_set_values, "--maker-setting")
+            if maker_profile.model == profile.model:
+                print(f"[STOP] The maker and the checker are the same model ({profile.model}); no model checks its "
+                      "own work.")
+                return 1
+        elif args.maker.strip():
+            print("[STOP] --maker is only used with --dispute.")
+            return 1
+        elif args.maker_set_values:
+            print("[STOP] --maker-setting is only used with --dispute.")
+            return 1
     except TrialError as e:
         print(f"[STOP] {e}")
         return 1
@@ -714,8 +1062,11 @@ def main(argv=None) -> int:
               f"{', '.join(f'{k}={str(v).lower() if isinstance(v, bool) or v is None else v}' for k, v in changes.items())}")
     print(f"Repeats: {args.repeats} (seeds 1 to {args.repeats})" + (f"; only {', '.join(only)}" if only else ""))
     stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M%S")
+    tag = "_dispute" if args.dispute else ("_micro" if args.micro else "")
+    if args.values:
+        tag += f"_values-{args.values}"
     try:
-        client = make_client(profile, RESULTS_DIR / f"{test_set['name']}_{file_part(profile.name)}_{stamp}_prompts.jsonl")
+        client = make_client(profile, RESULTS_DIR / f"{test_set['name']}_{file_part(profile.name)}{tag}_{stamp}_prompts.jsonl")
     except (TrialError, PlannerError) as e:
         print(f"[STOP] {e}")
         return 1
@@ -723,8 +1074,29 @@ def main(argv=None) -> int:
         print("GEMINI CHECKER (trial only): every check is one request to Google's Gemini; nothing is sent to Pinky.")
     if args.no_code_rules:
         print("Code rules OFF for this trial (--no-code-rules): every part goes to the checker.")
-    result = run_trial(test_set, client, args.repeats, only, use_code_rules=not args.no_code_rules)
+    if args.micro:
+        print(f"MICRO-CHECKS (tree/values.py {micro.VALUES_VERSION}): the value check by code, then one short "
+              "question per call, then the verdict by code. The tree itself still uses its one big check.")
+    maker = None
+    checker_switch = maker_switch = None
+    if maker_profile is not None:                       # (1.7.0) the maker's client and both switch steps
+        import tree_plan
+        maker = with_extra(LocalPlannerClient(profile=maker_profile, log_path=client.log_path))
+        maker_switch = tree_plan.switch_step(maker_profile)
+        checker_switch = tree_plan.switch_step(profile)
+        print(f"BACK-AND-FORTH (--dispute): maker {maker_profile.one_line()}; at most {MAX_ROUNDS} rounds; every FAIL "
+              "of every repeat goes to the maker in one batch per round, then back to the checker.")
+        if maker_changes:
+            print(f"Maker settings changed for THIS TRIAL only (--maker-setting; the list is not changed): "
+                  f"{', '.join(f'{k}={str(v).lower() if isinstance(v, bool) or v is None else v}' for k, v in maker_changes.items())}")
+    result = run_trial(test_set, client, args.repeats, only, use_code_rules=not args.no_code_rules,
+                       use_micro=args.micro, maker=maker, checker_switch=checker_switch, maker_switch=maker_switch)
     result["settings_set"] = changes
+    result["values_module"] = micro.__name__                   # (1.9.0)
+    result["values_version"] = micro.VALUES_VERSION
+    if result.get("dispute") is not None and maker_profile is not None:
+        result["dispute"]["maker_settings_set"] = maker_changes
+        result["dispute"]["maker_settings"] = recorded_settings(maker_profile)
     path = save(result)
     print_scorecard(result)
     print(f"\nSaved: {path}")
