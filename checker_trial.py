@@ -1,6 +1,6 @@
 r"""checker_trial.py - the KNOWN-FAULT TEST of the tree's checker (backlog B3; roadmap.md sections 38 item 4, 39.6).
 
-VERSION 1.9.0  (2026-12-06, CR 86; 1.8.0 CR 85; 1.7.0 CR 83; 1.6.0 CR 79; 1.5.0 CR 75; 1.4.0 CR 61; 1.3.0 CR 60; 1.2.0 CR 59; 1.1.0 CR 58; 1.0.0 CR 56)
+VERSION 1.10.0  (2026-12-08, CR 97; 1.9.0 CR 86; 1.8.0 CR 85; 1.7.0 CR 83; 1.6.0 CR 79; 1.5.0 CR 75; 1.4.0 CR 61; 1.3.0 CR 60; 1.2.0 CR 59; 1.1.0 CR 58; 1.0.0 CR 56)
 
 What it does
   Measures a checker BEFORE it is trusted. It sends a frozen set of planned parts (a "checker test set", DATA in
@@ -66,6 +66,24 @@ Usage (from C:\AI\Orchestrator\code):
                                                            micro-checks: tree/values_NAME.py (CR 86: a, b, ab).
                                                            Only with --micro or --dispute. Shown, recorded
                                                            (values_module) and put in the result's file name.
+    python checker_trial.py --checker gemma-llama-check-16k-think512 --micro
+                                                           (1.10.0) a LLAMA.CPP profile as the checker (trial only;
+                                                           Pinky's llama.cpp server, roadmap 40): the same calls, the
+                                                           answer form as a JSON form, the seed, and the THINKING CAP.
+                                                           Before the first call the llama.cpp switch checks that
+                                                           Ollama is empty and loads the one preset (llamacpp_client).
+    python checker_trial.py --checker gemma-llama-check-16k-think512 --micro --setting think_budget=256
+                                                           --setting effort=low --setting min_p=0.05
+                                                           (1.10.0) for a llama.cpp profile --setting also takes
+                                                           think_budget, effort and min_p (and think true/false:
+                                                           false drops the cap). The window (num_ctx) is fixed when
+                                                           the model is LOADED, so it is changed in the profile, not
+                                                           here.
+    python checker_trial.py --dispute --checker gemma-llama-check-8k --maker qwen36-llama-plan-64k
+                                                           (1.10.0) the back-and-forth on llama.cpp: checker AND
+                                                           maker must be on the same engine (both Ollama or both
+                                                           llama.cpp - the one-model rule is kept by that engine's
+                                                           switch); with a llama.cpp checker --maker must be given.
     python checker_trial.py --compare FILE_A FILE_B        two saved results side by side (file names from
                                                            data\checker_tests\results\, or full paths)
 A trial that ran to its end exits 0 whether or not the checker met the bar: missing the bar is a RESULT, not a
@@ -73,6 +91,16 @@ program fault. A machine problem (Pinky away, a failed model switch) STOPS the t
 
 CHANGELOG
 ---------
+1.10.0 2026-12-08  CR 97 (roadmap 40 step L2, the user 11:25-11:30: "update the profiles and check_trial.py to use
+                   llama.cpp ... make sure the command line can override the defaults in the profile"): --checker and
+                   --maker may name a LLAMACPP profile (trial only; model_profiles 1.1.0): its client is the new door
+                   llamacpp_client.LlamaCppClient (same calls, so the check call, the micro-checks and the rounds are
+                   unchanged). Its switch (Ollama empty, one preset loaded, the card floor) runs before the first call
+                   and at every model change of the rounds. --setting / --maker-setting take three more keys:
+                   think_budget, effort, min_p (llama.cpp profiles); think=false on a llama.cpp profile drops its cap;
+                   num_ctx is refused for a llama.cpp profile (a load setting). --dispute needs the checker and the
+                   maker on the same engine. The result records the preset and its model file (model_digest). Ollama
+                   and Gemini trials are unchanged.
 1.9.0  2026-12-06  CR 86 (the user, 01:51-01:54: "a file for A, a file for B, a file with A and B ... back to back
                    overnight"): --values NAME picks a trial copy tree/values_NAME.py instead of tree/values.py for
                    the micro-checks and the back-and-forth (the name: letters, digits and _ only; the file must be
@@ -165,13 +193,14 @@ import conductor_config as cfg                         # noqa: E402
 import model_profiles as _MP                           # noqa: E402
 from engine import practice_link, schemas              # noqa: E402
 from local_planner_client import LocalPlannerClient, PlannerError   # noqa: E402
+import llamacpp_client as _LC                          # noqa: E402   (1.10.0) Pinky's llama.cpp server
 import gemini_client as _GC                            # noqa: E402
 from tree import stations                              # noqa: E402
 from tree.inspection import escaped_text               # noqa: E402
 from tree.planner import MACHINE_KINDS, design_title   # noqa: E402
 from tree import values as micro                       # noqa: E402   (1.6.0) the checker in small steps
 
-TRIAL_VERSION = "1.9.0"
+TRIAL_VERSION = "1.10.0"
 SET_FORMAT = "orchestrator checker test 1"
 RESULT_FORMAT = "orchestrator checker trial result 1"
 TESTS_DIR = cfg.WORKSPACE_ROOT / "checker_tests"
@@ -328,7 +357,10 @@ def reason_hit(piece: Dict[str, Any], verdict: Any) -> bool:
 
 # ====================================================================================== the run
 def model_digest(client: LocalPlannerClient) -> str:
-    """The checker model's digest from Ollama's list (which build was tested). '' when not known (and for Gemini)."""
+    """The checker model's digest from Ollama's list (which build was tested). '' when not known (and for Gemini).
+    (1.10.0) For a llama.cpp profile: its preset and model file."""
+    if getattr(client.profile, "is_llamacpp", False):
+        return f"llama.cpp preset {client.profile.preset}: {client.profile.gguf}"
     if not client.profile.is_local:
         return ""
     try:
@@ -686,6 +718,8 @@ def print_scorecard(result: Dict[str, Any], say=print) -> Dict[str, Any]:
     s = score(result)
     ps = result.get("profile_settings") or {}
     cap = ps.get("num_predict") or ps.get("max_tokens")         # (1.3.0) Ollama's or Gemini's reply cap
+    if ps.get("provider") == "llamacpp" and ps.get("think"):     # (1.10.0) llama.cpp counts the thinking too
+        cap = int(ps.get("num_predict") or 0) + int(ps.get("think_budget") or 0)
     say("")
     say(f"SCORECARD  {result['set']}  checker {result['profile']} ({result['model']}"
         + (f", digest {result['model_digest'][:12]}" if result.get("model_digest") else "") + ")"
@@ -804,7 +838,9 @@ def compare(a: Dict[str, Any], b: Dict[str, Any], say=print) -> None:
 
 # ====================================================================================== command line
 SET_KEYS = {"temperature": float, "top_p": float, "top_k": int, "num_predict": int, "num_ctx": int, "timeout": float,
-            "think": "think", "max_tokens": int, "presence_penalty": float}
+            "think": "think", "max_tokens": int, "presence_penalty": float,
+            "think_budget": int, "effort": "text", "min_p": float}           # (1.10.0) the last three: llama.cpp
+LLAMA_LOAD_KEYS = ("num_ctx",)                    # (1.10.0) fixed when a llama.cpp model is loaded: profile only
 EXTRA_KEYS = ("presence_penalty",)                # (1.8.0) trial-only: sent with the requests, not part of a profile
 
 
@@ -825,15 +861,27 @@ def apply_set(profile, values: List[str], flag: str = "--setting"):
         try:
             if kind == "think":
                 value = {"true": True, "false": False, "null": None}[raw.lower()]
+            elif kind == "text":                  # (1.10.0) effort: the profile's own check names the levels
+                if not raw:
+                    raise ValueError(raw)
+                value = raw.lower()
             else:
                 value = kind(raw)
         except (KeyError, ValueError):
-            want = "true, false or null" if kind == "think" else ("a whole number" if kind is int else "a number")
+            want = ("true, false or null" if kind == "think" else "a word" if kind == "text"
+                    else ("a whole number" if kind is int else "a number"))
             raise TrialError(f"{flag} {item}: the value must be {want}.")
         changes[key] = value
     extra = {k: changes[k] for k in EXTRA_KEYS if k in changes}       # (1.8.0)
-    if extra and not profile.is_local:
-        raise TrialError(f"{flag} presence_penalty: only for a Pinky (ollama) profile.")
+    llama = getattr(profile, "is_llamacpp", False)                    # (1.10.0)
+    if extra and not (profile.is_local or llama):
+        raise TrialError(f"{flag} presence_penalty: only for a Pinky profile (Ollama or llama.cpp).")
+    if llama:
+        load_keys = [k for k in LLAMA_LOAD_KEYS if k in changes]
+        if load_keys:
+            raise TrialError(f"{flag} {load_keys[0]}: for a llama.cpp profile the window is fixed when the model is "
+                             "LOADED - change it in the profile, make the preset file again (python model_profiles.py "
+                             "--llama-presets), copy it to Pinky and restart the server.")
     if "presence_penalty" in extra and not 0 <= extra["presence_penalty"] <= 2:
         raise TrialError(f"{flag} presence_penalty: the value must be from 0 to 2.")
     try:
@@ -842,6 +890,9 @@ def apply_set(profile, values: List[str], flag: str = "--setting"):
     except Exception as e:
         raise TrialError(f"Cannot read the profile {profile.name} from {cfg.MODEL_PROFILES_PATH}: {e}")
     raw_profile.update({k: v for k, v in changes.items() if k not in extra})
+    if llama and changes.get("think") is False:       # (1.10.0) thinking off: the cap, its message and effort go
+        for key in ("think_budget", "think_budget_message", "effort"):
+            raw_profile.pop(key, None)
     try:
         _MP._check_profile(profile.name, raw_profile)
     except _MP.ProfileError as e:
@@ -944,6 +995,11 @@ def form_field() -> str:
 
 
 def make_client(profile, log_path: Path):
+    if getattr(profile, "is_llamacpp", False):         # (1.10.0) Pinky's llama.cpp server, trial only
+        if practice_link.is_on():
+            raise TrialError("Practice mode has no llama.cpp stand-in: a llama.cpp profile would send real requests. "
+                             "Turn practice mode off or pick an Ollama profile.")
+        return with_extra(_LC.LlamaCppClient(profile, log_path=log_path))   # its switch runs before the first call
     if not profile.is_local:                           # (1.3.0) a Gemini checker, trial only
         if practice_link.is_on():
             raise TrialError("Practice mode has no Gemini stand-in: a Gemini checker would send real requests. "
@@ -999,8 +1055,8 @@ def main(argv=None) -> int:
         try:
             overrides = {"checker": [args.checker]} if args.checker.strip() else {}
             named = cfg.MODEL_PROFILES.profile(args.checker.strip()) if args.checker.strip() else None
-            if named is not None and named.provider == "gemini":
-                profile = named                        # (1.3.0) trial only: the checker ROLE stays on Pinky
+            if named is not None and named.provider in ("gemini", "llamacpp"):
+                profile = named                        # (1.3.0, 1.10.0) trial only: the checker ROLE stays on Ollama
             else:
                 _MP.check_use(cfg.MODEL_PROFILES, overrides, ("checker",))
                 profile = cfg.MODEL_PROFILES.one("checker", overrides)
@@ -1026,18 +1082,30 @@ def main(argv=None) -> int:
         maker_changes: Dict[str, Any] = {}
         if args.dispute:                                # (1.7.0) the back-and-forth needs the micro-checks
             args.micro = True
-            if not profile.is_local:
+            if not (profile.is_local or profile.is_llamacpp):
                 print("[STOP] --dispute needs a Pinky checker profile (the rounds switch models on Pinky).")
                 return 1
             try:
-                m_over = {"local_planner": [args.maker]} if args.maker.strip() else {}
-                _MP.check_use(cfg.MODEL_PROFILES, m_over, ("local_planner",))
-                maker_profile = cfg.MODEL_PROFILES.one("local_planner", m_over)
+                named_maker = cfg.MODEL_PROFILES.profile(args.maker.strip()) if args.maker.strip() else None
+                if named_maker is not None and named_maker.is_llamacpp:
+                    maker_profile = named_maker        # (1.10.0) trial only: the local_planner ROLE stays on Ollama
+                else:
+                    if profile.is_llamacpp:
+                        print("[STOP] With a llama.cpp checker, --maker must name a llama.cpp profile (both on the "
+                              "same engine).")
+                        return 1
+                    m_over = {"local_planner": [args.maker]} if args.maker.strip() else {}
+                    _MP.check_use(cfg.MODEL_PROFILES, m_over, ("local_planner",))
+                    maker_profile = cfg.MODEL_PROFILES.one("local_planner", m_over)
             except _MP.ProfileError as e:
                 print(f"[STOP] {e}")
                 return 1
-            if not maker_profile.is_local:
+            if not (maker_profile.is_local or maker_profile.is_llamacpp):
                 print("[STOP] --maker must be a Pinky profile.")
+                return 1
+            if maker_profile.provider != profile.provider:     # (1.10.0)
+                print(f"[STOP] The checker ({profile.provider}) and the maker ({maker_profile.provider}) must be on the "
+                      "same engine: the one-model rule is kept by that engine's switch, not across two engines.")
                 return 1
             maker_profile, maker_changes = apply_set(maker_profile, args.maker_set_values, "--maker-setting")
             if maker_profile.model == profile.model:
@@ -1070,7 +1138,10 @@ def main(argv=None) -> int:
     except (TrialError, PlannerError) as e:
         print(f"[STOP] {e}")
         return 1
-    if not profile.is_local:
+    if profile.is_llamacpp:                             # (1.10.0)
+        print(f"LLAMA.CPP CHECKER (trial only): Pinky's llama.cpp server, preset {profile.preset} "
+              f"({profile.gguf}); Ollama must be empty - the switch checks both engines before the first call.")
+    elif not profile.is_local:
         print("GEMINI CHECKER (trial only): every check is one request to Google's Gemini; nothing is sent to Pinky.")
     if args.no_code_rules:
         print("Code rules OFF for this trial (--no-code-rules): every part goes to the checker.")
@@ -1080,10 +1151,15 @@ def main(argv=None) -> int:
     maker = None
     checker_switch = maker_switch = None
     if maker_profile is not None:                       # (1.7.0) the maker's client and both switch steps
-        import tree_plan
-        maker = with_extra(LocalPlannerClient(profile=maker_profile, log_path=client.log_path))
-        maker_switch = tree_plan.switch_step(maker_profile)
-        checker_switch = tree_plan.switch_step(profile)
+        if maker_profile.is_llamacpp:                   # (1.10.0) both on llama.cpp: its switch, each way
+            maker = with_extra(_LC.LlamaCppClient(maker_profile, log_path=client.log_path))
+            maker.switch = None                         # the rounds' maker_switch loads it
+            maker_switch, checker_switch = maker.load, client.load
+        else:
+            import tree_plan
+            maker = with_extra(LocalPlannerClient(profile=maker_profile, log_path=client.log_path))
+            maker_switch = tree_plan.switch_step(maker_profile)
+            checker_switch = tree_plan.switch_step(profile)
         print(f"BACK-AND-FORTH (--dispute): maker {maker_profile.one_line()}; at most {MAX_ROUNDS} rounds; every FAIL "
               "of every repeat goes to the maker in one batch per round, then back to the checker.")
         if maker_changes:

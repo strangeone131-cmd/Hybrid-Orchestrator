@@ -38,6 +38,12 @@ checked, logged and approved, and nothing happens in parallel.
   `--use ROLE=PROFILE`. Before a run a *model-switch step* makes the worker's Ollama hold exactly one model: it
   unloads any other, loads the chosen one, times the load and stops if two are loaded. The worker accepts only
   models on its own approved list, and every try records the profile it used.
+- **A second engine, on trial.** Beside Ollama, the worker machine can run llama.cpp's own server in router mode
+  (one model loaded at a time), mainly for a *thinking cap*: a model may think, but only up to a set number of
+  tokens. llama.cpp profiles (`"provider": "llamacpp"`) name the model file, the window and the cap; the server's
+  preset file is made from them (`python model_profiles.py --llama-presets`). For now only the checker trial
+  (`checker_trial.py --checker <llama.cpp profile>`) uses them; before its first call `llamacpp_client.py` checks
+  that Ollama holds no model, loads the one preset and checks what it holds on the GPU.
 - **Change requests.** Every file change is requested, approved per file and recorded.
 - **Append-only change log.** `change_log_service.py` stores every change in a SQLite log that refuses UPDATE
   and DELETE, with a SHA-256 fingerprint chain that `verify` checks.
@@ -78,6 +84,7 @@ python check_model_profiles.py
 python check_tree_groundwork.py
 python check_tree_two_level.py
 python check_checker_trial.py
+python check_llamacpp.py
 python check_change_log.py
 python work_order.py
 ```
