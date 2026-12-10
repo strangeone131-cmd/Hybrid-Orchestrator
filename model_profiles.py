@@ -1,6 +1,7 @@
 r"""model_profiles.py - ZenBook Conductor: the MODEL PROFILE CATALOGUE (which LLM does which job, with which settings).
 
-VERSION 1.1.0  (CR 97: llama.cpp profiles; 1.0.1 text only, CR 63: what think null means; 1.0.0 new in CR 53: backlog A2 "model profiles")
+VERSION 1.2.0  (CR 113: llama.cpp MODELS apart from profiles; 1.1.0 CR 97: llama.cpp profiles; 1.0.1 text only, CR 63:
+                what think null means; 1.0.0 new in CR 53: backlog A2 "model profiles")
 
 Why this file exists
   No program file names a model any more. The models are a SELECTION, written in ONE list in the data folder:
@@ -44,24 +45,36 @@ The file's form (JSON; "notes" fields are free text for you and are not used by 
                   timeout and spacing (the free quota belongs to the model, not to the profile).
   llamacpp profile (1.1.0, roadmap 40: llama.cpp beside Ollama on Pinky; TRIAL ONLY for now - checker_trial.py
                   takes it with --checker / --maker; no role takes it yet, so the tree, run_engine, ingest and Pinky's
-                  worker cannot use it by accident):
-                  "model"   a short name of the model itself (e.g. gemma4-12b-it-q4_K_M). Two profiles of the same
-                            model use the same name, so "a model never checks its own work" still holds.
+                  worker cannot use it by accident). (1.2.0, CR 113) A llamacpp profile holds ONLY what is sent with
+                  each request; what is fixed when the model is loaded lives in its MODEL entry (below):
+                  "model"   the name of its entry in "models". Profiles of the same model share one entry, one
+                            preset and one load (no reload between them), and "a model never checks its own work"
+                            holds (two entries may not name the same file).
+                  num_predict (the ANSWER's cap, thinking not counted), think (true or false - said explicitly),
+                  temperature and timeout are required. With think true, think_budget is required: the thinking cap
+                  in tokens (0 = end thinking at once); a request may then hold up to think_budget + num_predict
+                  tokens, and that must stay below the MODEL's window. think_budget_message (optional) is put in when
+                  the cap ends the thinking; effort (optional: minimal, low, medium, high, xhigh, max) is handed to
+                  the model's chat template. top_p, top_k, min_p and chars_per_token are optional.
+  llamacpp MODEL (1.2.0, CR 113; the top-level "models" part of the file, one entry per model FILE):
                   "gguf"    the model file on Pinky (an absolute Linux path; Ollama's own files in ollama_storage/blobs
                             work too). "ple" (optional) an extra file of the model (Qwen4's n-gram table).
-                  num_ctx, num_predict (the ANSWER's cap, thinking not counted), think (true or false - said
-                  explicitly), temperature and timeout are required. With think true, think_budget is required:
-                  the thinking cap in tokens (0 = end thinking at once); a request may then hold up to
-                  think_budget + num_predict tokens, and that must stay below num_ctx. think_budget_message
-                  (optional) is put in when the cap ends the thinking; effort (optional: minimal, low, medium, high,
-                  xhigh, max) is handed to the model's chat template. top_p, top_k, min_p and chars_per_token are
-                  optional. "server" (optional) holds settings used when the model is LOADED (llama-server's own
-                  names without the dashes, e.g. {"n-cpu-moe": 20, "cache-type-k": "q8_0"}).
-                  The profile's name is the name of its PRESET on Pinky's llama.cpp server: the server's preset
-                  file is MADE from the profiles (python model_profiles.py --llama-presets) and copied to Pinky.
+                  num_ctx   the window (required), fixed when the model is loaded.
+                  "server"  (optional) other load settings (llama-server's own names without the dashes, e.g.
+                            {"n-cpu-moe": 20, "cache-type-k": "q8_0", "spec-type": "draft-mtp"}).
+                  card_mib + card_stamp (optional, always together): what this model, loaded with exactly these
+                            settings, puts on the graphics card (MiB above the desktop share) and the stamp of the
+                            settings it was measured with. The llama.cpp door shows both after a load when they are
+                            missing or out of date; the user copies them in. A changed load setting (or a changed
+                            router service file on Pinky) makes the stamp out of date: the figure then counts as
+                            unknown until it is measured again (the user, 2026-12-09).
+                  label, notes (optional text).
+                  The entry's name is the name of its PRESET on Pinky's llama.cpp server: the server's preset file
+                  is MADE from the model entries (python model_profiles.py --llama-presets) and copied to Pinky.
                   What is sent with each request (sampling, thinking cap, effort, answer cap, seed) can be changed
-                  for one trial with checker_trial's --setting; what is used at load time (num_ctx, gguf, ple,
-                  server) is changed only here, followed by a new preset file and a server restart.
+                  for one trial with checker_trial's --setting; what is used at load time (the model's file, window
+                  and server settings) is changed only in the model entry, followed by a new preset file and a server
+                  restart.
 
 How to add a new model or a new version (no program change)
   1. On Pinky: ollama pull <tag>          (Gemini: python try_model.py <name> checks that your key may use it)
@@ -76,11 +89,22 @@ Usage (from C:\AI\Orchestrator\code):
     python model_profiles.py              check the list and show the profiles and the roles
     python model_profiles.py --llama-presets
                                           (1.1.0) also write the llama.cpp server's preset file, made from every
-                                          llamacpp profile, to data\pinky_setup\llama_presets.ini (copy it to Pinky
-                                          and restart the server; the file says where it came from)
+                                          llamacpp MODEL entry (1.2.0: one preset per model), to
+                                          data\pinky_setup\llama_presets.ini (copy it to Pinky and restart the
+                                          server; the file says where it came from)
 
 CHANGELOG
 ---------
+1.2.0  2026-12-09  CR 113 (roadmap 40 "NEXT, IN ORDER" step 1, the profile redesign A32 + A31; design note OKed by the
+                   user 23:22): llama.cpp MODELS apart from profiles. NEW top-level "models": one entry per model file
+                   with everything fixed at load time (gguf, ple, num_ctx, server) and the measured card figure
+                   (card_mib + card_stamp). A llamacpp profile names its model and holds only per-request settings;
+                   gguf, ple, num_ctx and server in a llamacpp profile are refused with a plain message ("they belong
+                   in the model entry"). The preset file has one section per MODEL (named like the entry), so
+                   profiles of one model share a load. Two entries may not name the same file. Every llamacpp profile
+                   still shows and records its preset, file, window and load settings (taken from its model), plus
+                   the model's load stamp. Ollama and Gemini profiles are read and shown exactly as before; a list
+                   without "models" (no llamacpp profile) reads as before.
 1.1.0  2026-12-08  CR 97 (roadmap 40 step L2; the user, 11:25-11:30): a third provider, "llamacpp" (Pinky's llama.cpp
                    server in router mode, one model loaded at a time). Its profiles name the model file (gguf, ple),
                    the window, the answer cap, thinking on or off said explicitly, the THINKING CAP (think_budget,
@@ -100,10 +124,11 @@ import os
 import re
 import sys
 import json
+import hashlib
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Union
 
-PROFILES_VERSION = "1.1.0"
+PROFILES_VERSION = "1.2.0"
 FILE_FORMAT = "orchestrator model profiles 1"
 FILE_NAME = "model_profiles.json"
 PROVIDERS = ("ollama", "gemini", "llamacpp")
@@ -116,6 +141,9 @@ SERVER_KEYS_FORBIDDEN = {"model", "m", "ctx-size", "c", "port", "host", "alias",
                          "reasoning-effort", "parallel", "np", "hf", "hf-repo", "model-url", "mu",
                          "load-on-startup", "seed", "s", "temp", "top-p", "top-k", "min-p", "n-predict", "n"}
 _SERVER_KEY = re.compile(r"^[a-z][a-z0-9-]{0,40}$")
+_STAMP = re.compile(r"^[0-9a-f]{12}/[0-9a-f]{12}$")   # (1.2.0) card_stamp: <load settings>/<router service file>
+MODEL_KEYS = {"label", "notes", "gguf", "ple", "num_ctx", "server", "card_mib", "card_stamp"}   # (1.2.0)
+LOAD_KEYS_OF_MODEL = ("gguf", "ple", "num_ctx", "server")   # (1.2.0) refused in a llamacpp profile
 _PATH = re.compile(r"^/[A-Za-z0-9._/+-]{1,400}$")
 
 # role -> (provider, chain allowed, required)
@@ -143,10 +171,50 @@ def default_path() -> Path:
     return (Path(__file__).resolve().parent.parent / "data" / FILE_NAME).resolve()
 
 
+class LlamaModel:
+    """(1.2.0) One llama.cpp model entry: a model file with its load settings = one preset on Pinky."""
+
+    def __init__(self, name: str, raw: Dict[str, Any]):
+        self.name = name                              # = the preset's name on Pinky's llama.cpp server
+        self.label: str = str(raw.get("label") or name)
+        self.notes: str = str(raw.get("notes") or "")
+        self.gguf: str = str(raw["gguf"])
+        self.ple: str = str(raw.get("ple") or "")
+        self.num_ctx: int = int(raw["num_ctx"])
+        self.server: Dict[str, Any] = dict(raw.get("server") or {})
+        self.card_mib: Optional[float] = None if raw.get("card_mib") is None else float(raw["card_mib"])
+        self.card_stamp: str = str(raw.get("card_stamp") or "")
+
+    def load_stamp(self) -> str:
+        """12 hex digits that change whenever a setting that decides what is LOADED changes (the file, the extra
+        file, the window, the server settings)."""
+        text = json.dumps({"gguf": self.gguf, "ple": self.ple, "num_ctx": self.num_ctx, "server": self.server},
+                          sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+
+    def stamp_for(self, service_sha256: str) -> str:
+        """The card_stamp this model must carry when the router's service file has this SHA-256."""
+        return f"{self.load_stamp()}/{str(service_sha256 or '')[:12]}"
+
+    def expected_mib(self, service_sha256: str) -> Optional[float]:
+        """The measured card figure when it still describes today's setup; None = unknown (never measured, or
+        measured with other load settings or another router service file)."""
+        if self.card_mib is None or self.card_stamp != self.stamp_for(service_sha256):
+            return None
+        return self.card_mib
+
+    def one_line(self) -> str:
+        card = (f"{self.card_mib:.0f} MiB on the card (stamp {self.card_stamp})" if self.card_mib is not None
+                else "card figure not measured yet")
+        return (f"{self.name}: {self.gguf}" + (f" + {self.ple}" if self.ple else "") + f", window {self.num_ctx}"
+                + (f", load settings {json.dumps(self.server, sort_keys=True)}" if self.server else "")
+                + f"; {card}; load stamp {self.load_stamp()}")
+
+
 class Profile:
     """One profile: a model and its settings. Read-only after loading."""
 
-    def __init__(self, name: str, raw: Dict[str, Any]):
+    def __init__(self, name: str, raw: Dict[str, Any], models: Optional[Dict[str, "LlamaModel"]] = None):
         self.name = name
         self.provider: str = raw["provider"]
         self.model: str = raw["model"]
@@ -167,15 +235,24 @@ class Profile:
         # gemini
         self.spacing: Optional[float] = None if raw.get("spacing") is None else float(raw["spacing"])
         self.max_tokens: Optional[int] = None if raw.get("max_tokens") is None else int(raw["max_tokens"])
-        # llamacpp (1.1.0)
-        self.preset: str = name                       # the preset's name on Pinky's llama.cpp server
+        # llamacpp (1.1.0; 1.2.0: the load settings come from the profile's MODEL entry)
+        self.llama_model: Optional[LlamaModel] = None
+        self.preset: str = name
         self.gguf: str = str(raw.get("gguf") or "")
         self.ple: str = str(raw.get("ple") or "")
+        if self.provider == "llamacpp":
+            if not models or raw["model"] not in models:
+                raise ProfileError(f"profile '{name}': there is no model entry '{raw['model']}' in \"models\".")
+            m = models[raw["model"]]
+            self.llama_model = m
+            self.preset = m.name                      # the preset's name on Pinky's llama.cpp server = the model's
+            self.gguf, self.ple, self.num_ctx = m.gguf, m.ple, m.num_ctx
         self.min_p: Optional[float] = None if raw.get("min_p") is None else float(raw["min_p"])
         self.think_budget: Optional[int] = None if raw.get("think_budget") is None else int(raw["think_budget"])
         self.think_budget_message: str = str(raw.get("think_budget_message") or "")
         self.effort: str = str(raw.get("effort") or "")
-        self.server: Dict[str, Any] = dict(raw.get("server") or {})
+        self.server: Dict[str, Any] = (dict(self.llama_model.server) if self.llama_model
+                                       else dict(raw.get("server") or {}))
 
     @property
     def is_local(self) -> bool:
@@ -218,6 +295,8 @@ class Profile:
                     out[key] = getattr(self, key)
             if self.server:
                 out["server"] = dict(self.server)
+            if self.llama_model:                      # (1.2.0)
+                out["load_stamp"] = self.llama_model.load_stamp()
         else:
             out["spacing"] = self.spacing
             if self.temperature is not None:
@@ -277,10 +356,12 @@ Selection = Union[Profile, List[Profile]]
 class Catalogue:
     """The whole list: profiles by name and the default profile of each role."""
 
-    def __init__(self, path: Path, profiles: Dict[str, Profile], roles: Dict[str, List[str]]):
+    def __init__(self, path: Path, profiles: Dict[str, Profile], roles: Dict[str, List[str]],
+                 models: Optional[Dict[str, LlamaModel]] = None):
         self.path = path
         self.profiles = profiles
         self.roles = roles            # role -> list of profile names (one name unless a chain)
+        self.models = dict(models or {})      # (1.2.0) llama.cpp model entries (one preset each)
 
     def profile(self, name: str) -> Profile:
         if name not in self.profiles:
@@ -311,23 +392,22 @@ class Catalogue:
         return table
 
     def llama_presets_text(self, made_at: str = "") -> str:
-        """(1.1.0) The llama.cpp server's preset file (INI), made from every llamacpp profile: one section per
-        profile, named like the profile, holding the model file, the window, the extra file and the load settings.
-        Everything sent per request (sampling, thinking cap, effort, answer cap, seed) is NOT in it."""
+        """(1.1.0) The llama.cpp server's preset file (INI). (1.2.0) One section per MODEL entry, named like the
+        entry, holding the model file, the window, the extra file and the load settings. Everything sent per request
+        (sampling, thinking cap, effort, answer cap, seed) is NOT in it."""
         lines = ["version = 1",
                  f"; Made by model_profiles.py {PROFILES_VERSION} from {self.path.name}" + (f" at {made_at}" if made_at else ""),
-                 "; Do not edit by hand: change the llamacpp profiles and run  python model_profiles.py --llama-presets",
+                 "; Do not edit by hand: change the llamacpp model entries and run  python model_profiles.py --llama-presets",
+                 "; Pinky's copy must be identical: the llama.cpp door compares the two files' SHA-256 before every load",
                  "; Start the server with:  --models-preset <this file> --models-max 1 --no-models-autoload",
                  "", "[*]", "parallel = 1"]
-        for name in sorted(self.profiles):
-            p = self.profiles[name]
-            if not p.is_llamacpp:
-                continue
-            lines += ["", f"; {p.label}", f"[{name}]", f"model = {p.gguf}", f"ctx-size = {p.num_ctx}"]
-            if p.ple:
-                lines.append(f"ple = {p.ple}")
-            for key in sorted(p.server):
-                value = p.server[key]
+        for name in sorted(self.models):
+            m = self.models[name]
+            lines += ["", f"; {m.label}", f"[{name}]", f"model = {m.gguf}", f"ctx-size = {m.num_ctx}"]
+            if m.ple:
+                lines.append(f"ple = {m.ple}")
+            for key in sorted(m.server):
+                value = m.server[key]
                 lines.append(f"{key} = {str(value).lower() if isinstance(value, bool) else value}")
         return "\n".join(lines) + "\n"
 
@@ -335,6 +415,12 @@ class Catalogue:
         lines = [f"Model profiles ({len(self.profiles)}) from {self.path}:"]
         for name in sorted(self.profiles):
             lines.append("  " + self.profiles[name].one_line())
+        if self.models:                                       # (1.2.0)
+            lines.append(f"llama.cpp models ({len(self.models)}; one preset each on Pinky):")
+            for name in sorted(self.models):
+                users = sorted(p.name for p in self.profiles.values() if p.llama_model is self.models[name])
+                lines.append("  " + self.models[name].one_line()
+                             + (f"; profiles: {', '.join(users)}" if users else "; no profile uses it"))
         lines.append("Roles (default profile; --use ROLE=PROFILE changes it for one run):")
         for role in ROLES:
             names = self.roles.get(role)
@@ -359,7 +445,43 @@ def _num(raw: Dict[str, Any], key: str, where: str, lo: float, hi: float, whole:
         raise ProfileError(f"{where}: '{key}' is {v}; it must be between {lo} and {hi}.")
 
 
-def _check_profile(name: str, raw: Any) -> None:
+def _check_model(name: str, raw: Any) -> None:
+    """(1.2.0) One llama.cpp model entry. Raises ProfileError with a plain message."""
+    where = f"model '{name}'"
+    if not _NAME.match(name):
+        raise ProfileError(f"{where}: a model name may use letters, digits, '.', '_' and '-' only (at most 64 "
+                           "characters); it is also the preset's name on Pinky.")
+    if not isinstance(raw, dict):
+        raise ProfileError(f"{where}: must be an object {{...}}.")
+    unknown = sorted(set(raw) - MODEL_KEYS)
+    if unknown:
+        raise ProfileError(f"{where}: unknown setting(s) {', '.join(unknown)} for a model entry (allowed: "
+                           f"{', '.join(sorted(MODEL_KEYS))}; what is sent with each request belongs in a profile).")
+    for key in ("label", "notes"):
+        if key in raw and not isinstance(raw[key], str):
+            raise ProfileError(f"{where}: '{key}' must be text.")
+    for key, required in (("gguf", True), ("ple", False)):
+        if key not in raw and not required:
+            continue
+        if not isinstance(raw.get(key), str) or not _PATH.match(raw[key]) or "/../" in raw[key]:
+            raise ProfileError(f"{where}: '{key}' must be the file's full path on Pinky, e.g. "
+                               "/mnt/.../llama_models/model.gguf (letters, digits and . _ - + / only; it is "
+                               f"{raw.get(key)!r}).")
+    _num(raw, "num_ctx", where, 512, 1048576, whole=True)
+    _check_server(raw.get("server", {}), where)
+    has_mib, has_stamp = raw.get("card_mib") is not None, raw.get("card_stamp") is not None
+    if has_mib != has_stamp:
+        raise ProfileError(f"{where}: 'card_mib' and 'card_stamp' go together (copy both from the llama.cpp door's "
+                           "message after a load).")
+    if has_mib:
+        _num(raw, "card_mib", where, 1, 1048576)
+        if not isinstance(raw["card_stamp"], str) or not _STAMP.match(raw["card_stamp"]):
+            raise ProfileError(f"{where}: 'card_stamp' must be copied exactly from the llama.cpp door's message "
+                               f"(12 hex digits / 12 hex digits; it is {raw['card_stamp']!r}).")
+
+
+def _check_profile(name: str, raw: Any, models: Optional[Dict[str, Any]] = None) -> None:
+    """(1.2.0) models = the raw model entries (needed for a llamacpp profile)."""
     where = f"profile '{name}'"
     if not _NAME.match(name):
         raise ProfileError(f"{where}: a profile name may use letters, digits, '.', '_' and '-' only "
@@ -395,11 +517,11 @@ def _check_profile(name: str, raw: Any) -> None:
         _num(raw, "top_p", where, 0, 1, required=False)
         _num(raw, "top_k", where, 1, 1000, whole=True, required=False)
         _num(raw, "chars_per_token", where, 1, 10, required=False)
-    elif raw["provider"] == "llamacpp":                 # (1.1.0)
-        allowed = {"provider", "model", "label", "notes", "gguf", "ple", "num_ctx", "num_predict", "think",
-                   "think_budget", "think_budget_message", "effort", "temperature", "top_p", "top_k", "min_p",
-                   "chars_per_token", "timeout", "server"}
-        _check_llamacpp(raw, where)
+    elif raw["provider"] == "llamacpp":                 # (1.1.0; 1.2.0 the load settings in the model entry)
+        allowed = {"provider", "model", "label", "notes", "num_predict", "think", "think_budget",
+                   "think_budget_message", "effort", "temperature", "top_p", "top_k", "min_p", "chars_per_token",
+                   "timeout"}
+        _check_llamacpp(raw, where, models or {})
     else:
         allowed = {"provider", "model", "label", "notes", "timeout", "spacing", "temperature", "max_tokens"}
         _num(raw, "spacing", where, 4.0, 600)
@@ -410,16 +532,17 @@ def _check_profile(name: str, raw: Any) -> None:
                            f"(allowed: {', '.join(sorted(allowed))}).")
 
 
-def _check_llamacpp(raw: Dict[str, Any], where: str) -> None:
-    """(1.1.0) The settings of a llamacpp profile. Raises ProfileError with a plain message."""
-    for key, required in (("gguf", True), ("ple", False)):
-        if key not in raw and not required:
-            continue
-        if not isinstance(raw.get(key), str) or not _PATH.match(raw[key]) or "/../" in raw[key]:
-            raise ProfileError(f"{where}: '{key}' must be the file's full path on Pinky, e.g. "
-                               "/mnt/.../llama_models/model.gguf (letters, digits and . _ - + / only; it is "
-                               f"{raw.get(key)!r}).")
-    _num(raw, "num_ctx", where, 512, 1048576, whole=True)
+def _check_llamacpp(raw: Dict[str, Any], where: str, models: Dict[str, Any]) -> None:
+    """(1.1.0) The settings of a llamacpp profile. Raises ProfileError with a plain message.
+    (1.2.0) Its load settings are in its model entry: models = the raw model entries."""
+    in_profile = [k for k in LOAD_KEYS_OF_MODEL if k in raw]
+    if in_profile:
+        raise ProfileError(f"{where}: '{in_profile[0]}' is fixed when the model is LOADED, so it belongs in the model "
+                           f"entry '{raw.get('model')}' (\"models\"), not in a profile.")
+    if raw.get("model") not in models:
+        raise ProfileError(f"{where}: 'model' must name an entry of \"models\" (it is {raw.get('model')!r}; models: "
+                           f"{', '.join(sorted(models)) or 'none'}).")
+    window = int(models[raw["model"]]["num_ctx"])
     _num(raw, "num_predict", where, 16, 262144, whole=True)
     if raw.get("think") not in (True, False):
         raise ProfileError(f"{where}: 'think' must be true or false (say it explicitly for llama.cpp).")
@@ -430,10 +553,10 @@ def _check_llamacpp(raw: Dict[str, Any], where: str) -> None:
             if key in raw:
                 raise ProfileError(f"{where}: '{key}' is only used with thinking on (think true).")
     cap = raw["num_predict"] + (raw["think_budget"] if raw["think"] else 0)
-    if cap >= raw["num_ctx"]:
+    if cap >= window:
         raise ProfileError(f"{where}: the answer cap 'num_predict' ({raw['num_predict']})"
                            + (f" plus the thinking cap 'think_budget' ({raw['think_budget']})" if raw["think"] else "")
-                           + f" must be smaller than the window 'num_ctx' ({raw['num_ctx']}).")
+                           + f" must be smaller than the window of its model '{raw['model']}' ({window}).")
     if "think_budget_message" in raw and (not isinstance(raw["think_budget_message"], str)
                                           or not 0 < len(raw["think_budget_message"]) <= 200
                                           or "\n" in raw["think_budget_message"]):
@@ -445,7 +568,10 @@ def _check_llamacpp(raw: Dict[str, Any], where: str) -> None:
     _num(raw, "top_k", where, 1, 1000, whole=True, required=False)
     _num(raw, "min_p", where, 0, 1, required=False)
     _num(raw, "chars_per_token", where, 1, 10, required=False)
-    server = raw.get("server", {})
+
+
+def _check_server(server: Any, where: str) -> None:
+    """(1.1.0 in the profile check; 1.2.0 of a model entry) The load settings for llama-server."""
     if not isinstance(server, dict):
         raise ProfileError(f"{where}: 'server' must be an object of load settings, e.g. {{\"n-cpu-moe\": 20}}.")
     for key, value in server.items():
@@ -492,12 +618,24 @@ def parse(data: Any, path: Path) -> Catalogue:
         raise ProfileError("'profiles' must be an object with at least one profile.")
     if not isinstance(raw_roles, dict):
         raise ProfileError("'roles' must be an object: role -> profile name (or a list for a chain).")
-    unknown = sorted(set(data) - {"format", "profiles", "roles", "notes"})
+    raw_models = data.get("models", {})                  # (1.2.0) llama.cpp model entries
+    if not isinstance(raw_models, dict):
+        raise ProfileError("'models' must be an object: model name -> its file, window and load settings.")
+    unknown = sorted(set(data) - {"format", "profiles", "roles", "notes", "models"})
     if unknown:
         raise ProfileError(f"Unknown top-level entr{'ies' if len(unknown) > 1 else 'y'}: {', '.join(unknown)}.")
+    for name, raw in raw_models.items():
+        _check_model(name, raw)
+    files: Dict[str, str] = {}
+    for name, raw in raw_models.items():
+        first = files.setdefault(raw["gguf"], name)
+        if first != name:
+            raise ProfileError(f"Models '{first}' and '{name}' both name the file {raw['gguf']}: one file is one "
+                               "model (change that model's window or load settings instead).")
+    models = {name: LlamaModel(name, raw) for name, raw in raw_models.items()}
     for name, raw in raw_profiles.items():
-        _check_profile(name, raw)
-    profiles = {name: Profile(name, raw) for name, raw in raw_profiles.items()}
+        _check_profile(name, raw, raw_models)
+    profiles = {name: Profile(name, raw, models) for name, raw in raw_profiles.items()}
     # the free quota belongs to the Gemini model: profiles of the same model must agree on its limits
     seen: Dict[str, Profile] = {}
     for p in profiles.values():
@@ -520,7 +658,7 @@ def parse(data: Any, path: Path) -> Catalogue:
     missing = [r for r, (_, _, required) in ROLES.items() if required and r not in roles]
     if missing:
         raise ProfileError(f"'roles' has no default for: {', '.join(missing)}.")
-    return Catalogue(path, profiles, roles)
+    return Catalogue(path, profiles, roles, models)
 
 
 def load(path: Optional[Path] = None) -> Catalogue:
@@ -571,8 +709,8 @@ def presets_path(catalogue: Catalogue) -> Path:
 def write_llama_presets(catalogue: Catalogue) -> Path:
     """(1.1.0) Write the server's preset file. Raises ProfileError when there is no llamacpp profile."""
     import datetime
-    if not any(p.is_llamacpp for p in catalogue.profiles.values()):
-        raise ProfileError(f"{catalogue.path} has no llamacpp profile, so there is no preset file to make.")
+    if not catalogue.models:
+        raise ProfileError(f"{catalogue.path} has no llama.cpp model, so there is no preset file to make.")
     path = presets_path(catalogue)
     path.parent.mkdir(parents=True, exist_ok=True)
     text = catalogue.llama_presets_text(datetime.datetime.now().isoformat(timespec="minutes"))
@@ -601,7 +739,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         except (ProfileError, OSError) as e:
             print(f"PROBLEM: {e}")
             return 1
-        count = sum(1 for p in cat.profiles.values() if p.is_llamacpp)
+        count = len(cat.models)
         print(f"\nllama.cpp preset file written ({count} preset(s)): {path}\n"
               "Copy it to Pinky as  ubuntu_host_data/llama_cpp/llama_presets.ini  and restart the llama.cpp server.")
     return 0

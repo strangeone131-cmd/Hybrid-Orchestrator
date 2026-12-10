@@ -1,6 +1,6 @@
 """pinky_worker.py - Pinky Edge Worker (Party 4): the web front door.
 
-VERSION R1.3.0   (rebuild line; model settings from the conductor, CR 53)
+VERSION R1.4.0   (rebuild line; GET /card for the llama.cpp door, CR 113; R1.3.0 model settings from the conductor, CR 53)
 Location: /mnt/DA2E70C32E709A69/ubuntu_host_data/services/pinky_worker/pinky_worker.py
 Needs next to it: pinky_settings.py and pinky_engine.py. Needs only Flask (already installed).
 
@@ -10,6 +10,11 @@ it never counts retries and never decides what happens next.
 
 Endpoints
   GET  /health            quick (no network calls). /health?deep=1 also checks Ollama and dotnet.
+  GET  /card              (R1.4.0) the graphics card's memory from nvidia-smi (used_mib, total_mib) and the SHA-256 of
+                          the llama.cpp router's preset file (llama_cpp/llama_presets.ini beside services/) and of its
+                          service file (/etc/systemd/system/llama-router.service). Read only; answers in a few
+                          seconds, also while an attempt runs. The conductor's llama.cpp door asks it before and after
+                          every load (the user, 2026-12-09: the worker is the manager of Pinky's side).
   POST /run_task          one attempt. Request and answer are described in pinky_engine.py and the plan.
   GET/POST /registry, /execute_tool, /sync_tools
                           answer HTTP 501 "not implemented yet" (tool work comes later; the old
@@ -18,6 +23,10 @@ Every attempt answers HTTP 200 with a status of SUCCESS, FAILED or INFRA_ERROR.
 
 CHANGELOG
 ---------
+R1.4.0  2026-12-09
+  * NEW GET /card (CR 113; roadmap 40 step 1, backlog A31): nvidia-smi's memory used and total, and the SHA-256 of
+    the router's preset file and service file (empty text when a file is missing; "error" when nvidia-smi fails).
+    Nothing else changed: /health, /run_task and the coding attempts are as before.
 R1.3.0  2026-12-04
   * /health says "model_settings_from_conductor": true and lists the approved models ("approved_models"), so the
     conductor (run_engine 1.9.0) can refuse to run with an older worker that would quietly use its own model.
@@ -40,8 +49,11 @@ R1.0.0-m2  2026-11-24
 
 import sys
 import time
+import hashlib
 import threading
 import traceback
+import subprocess
+from pathlib import Path
 
 from flask import Flask, jsonify, request
 
@@ -51,6 +63,11 @@ import pinky_engine as E
 app = Flask(__name__)
 _STARTED = time.time()
 _RUN_LOCK = threading.Lock()
+WORKER_FILE_VERSION = "R1.4.0"
+# (R1.4.0) the llama.cpp router's files: the worker lives in ubuntu_host_data/services/pinky_worker/, the router in
+# ubuntu_host_data/llama_cpp/ (CR 95, CR 106)
+LLAMA_PRESETS = Path(__file__).resolve().parent.parent.parent / "llama_cpp" / "llama_presets.ini"
+ROUTER_SERVICE = Path("/etc/systemd/system/llama-router.service")
 
 
 def _log(message: str) -> None:
@@ -115,6 +132,30 @@ def run_task():
         return jsonify(E.infra_response(attempt_id, "INTERNAL_ERROR", f"Unexpected worker error: {e}")), 200
     finally:
         _RUN_LOCK.release()
+
+
+def _sha256(path: Path) -> str:
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return ""
+
+
+@app.route("/card", methods=["GET"])
+def card():
+    """(R1.4.0) The card's memory (nvidia-smi) and the router's two files' SHA-256. Read only."""
+    data = {"worker_file_version": WORKER_FILE_VERSION,
+            "presets_sha256": _sha256(LLAMA_PRESETS), "presets_file": str(LLAMA_PRESETS),
+            "service_sha256": _sha256(ROUTER_SERVICE), "service_file": str(ROUTER_SERVICE)}
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=15)
+        first = out.stdout.strip().splitlines()[0]
+        used, total = (int(x.strip()) for x in first.split(","))
+        data.update(used_mib=used, total_mib=total)
+    except Exception as e:
+        data["error"] = f"nvidia-smi: {type(e).__name__}: {e}"
+    return jsonify(data), 200
 
 
 def _not_implemented(name: str):

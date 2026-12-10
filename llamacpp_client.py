@@ -1,32 +1,44 @@
 r"""llamacpp_client.py - ZenBook Conductor: the door to Pinky's LLAMA.CPP server (roadmap 40, step L2; TRIAL ONLY).
 
-VERSION 1.1.0  (2026-12-08, CR 107; 1.0.0 CR 97)
+VERSION 1.2.0  (2026-12-09, CR 113; 1.1.0 CR 107; 1.0.0 CR 97)
 
 What it is
   The second engine on Pinky, beside Ollama (roadmap section 40): llama.cpp's own server, llama-server, started by
   the user in ROUTER MODE with the preset file made from the llamacpp profiles:
       llama-server --models-preset llama_presets.ini --models-max 1 --no-models-autoload --host 0.0.0.0 --port 9931
-  The server holds a list of presets (one per llamacpp profile) and loads only the one asked for; "--models-max 1"
-  keeps ONE model loaded. This door answers the same calls as local_planner_client.LocalPlannerClient (generate,
+  The server holds a list of presets (1.2.0: one per llama.cpp MODEL entry of the profile list; the profiles of one
+  model share its preset and its load) and loads only the one asked for; "--models-max 1" keeps ONE model loaded. This door answers the same calls as local_planner_client.LocalPlannerClient (generate,
   generate_json with the answer form, .options["seed"], .profile, .model, .practice, .log_path), so checker_trial.py
   and the tree's check call (tree/stations.check, tree/values.py) use it unchanged. For now ONLY checker_trial.py
   makes it (no role takes a llamacpp profile), so nothing else can reach llama.cpp by accident.
 
 The switch (load) - before the first call, and at every model change of a trial (the one-model rule, both engines)
-  1. Pinky's worker must be idle (everything is serial).
-  2. OLLAMA must have NOTHING loaded (asked at /api/ps); if Ollama holds a model, or answers oddly, or does not
+  1. (1.2.0) PINKY'S WORKER MUST ANSWER at GET /card (the user, 2026-12-09: the worker is the manager of Pinky's
+     side): the card's memory from nvidia-smi and the SHA-256 of Pinky's preset file and of the router's service
+     file. No answer: STOP + flag. Pinky's preset file must be IDENTICAL to data\pinky_setup\llama_presets.ini on
+     the ZenBook (same SHA-256), else STOP + flag (copy the file to Pinky and restart the router).
+  2. Pinky's worker must be idle (everything is serial).
+  3. OLLAMA must have NOTHING loaded (asked at /api/ps); if Ollama holds a model, or answers oddly, or does not
      answer in time: STOP. (1.1.0, the user 2026-12-08 20:04) Ollama NOT RUNNING is fine: when Pinky itself answers
      that nothing listens on Ollama's port (the connection is refused), Ollama holds no model, so the switch goes on
      and says so on screen. Ollama is set aside on Pinky (it no longer starts at boot; CR 106 PART D).
-  3. The llama.cpp server must answer in router mode and list this profile's preset (else: STOP, copy the new preset
+  4. The llama.cpp server must answer in router mode and list this profile's preset (else: STOP, copy the new preset
      file to Pinky and restart the server).
-  4. Any OTHER preset that is loaded is unloaded first, and the step waits until it is gone.
-  5. This preset is loaded (unless it already is) and the step waits until it is loaded.
-  6. Exactly ONE preset may be loaded now, and it must be this one; else STOP.
-  7. The CARD (the user's floor, 2026-12-07): the server's own measure of what the model holds on the graphics card
-     must be at least 6,144 MiB (half of the 12,288), else STOP (the model went to the processor's memory). If the
-     server has not measured it, a WARNING is shown and recorded and the trial goes on (the user, 2026-12-08 11:30).
-  Every switch is shown on screen and written to the log, with its time.
+  5. Any OTHER preset that is loaded is unloaded first, and the step waits until it is gone.
+  6. (1.2.0) BEFORE the load the card must be EMPTY: memory used at most the desktop share (124 MiB: the user, 2026-12-09 23:35)
+     plus 256 MiB. More = something else holds the card (a hand test, a crashed process): STOP + flag.
+  7. This preset is loaded (unless it already is) and the step waits until it is loaded.
+  8. Exactly ONE preset may be loaded now, and it must be this one; else STOP.
+  9. (1.2.0) THE CARD AFTER THE LOAD (the user's per-model floor, 2026-12-09; replaces the single 6,144 MiB floor and
+     the router's own memory report, which was always empty): the model's share = memory used minus the desktop
+     share. ALWAYS a STOP + flag when it is not above 256 MiB (the model is not on the card). A STOP + flag when it
+     is below 80 % of THIS MODEL's own measured figure (card_mib in its model entry), if that figure is still valid:
+     its card_stamp must match the model's load settings and the router's service file today. A missing or out of
+     date figure is UNKNOWN: the 80 % rule is skipped, and the switch shows the measured figure and the stamp to copy
+     into the model entry (a WARNING, recorded; the trial goes on).
+  Every switch is shown on screen and written to the log, with its time. Every STOP marked "+ flag" also adds a line
+  to data\logs\PINKY_WORKER_ERROR.txt (run_log.py 1.4.0 shows it in RED at the start of every run until the user
+  deletes it).
 
 What is sent with every request (and so can be changed for one trial with checker_trial's --setting)
   the system and user text; the answer form as a JSON form (response_format json_schema) or plain JSON; the seed;
@@ -46,6 +58,14 @@ Usage (from C:\AI\Orchestrator\code):
 
 CHANGELOG
 ---------
+1.2.0  2026-12-09  CR 113 (roadmap 40 step 1, A32 + A31; design note OKed by the user 23:22): the preset is the
+                   profile's MODEL entry (profiles of one model share one load). The card is read from Pinky's
+                   worker (GET /card, nvidia-smi) instead of the router's memory report: the worker must answer;
+                   Pinky's preset file must match the ZenBook's (SHA-256); the card must be empty before a load; after
+                   it, always a STOP when the model is not on the card, and a STOP below 80 % of the model's own
+                   figure while its stamp is valid; an unknown figure is shown with the stamp to copy. Those STOPs add
+                   a line to data\logs\PINKY_WORKER_ERROR.txt (run_log 1.4.0). "status" shows the card from the
+                   worker. The single 6,144 MiB floor (CARD_FLOOR_MIB) is gone.
 1.1.0  2026-12-08  CR 107 (the user, 20:04: "ollama not running = fine"): a refused connection to Ollama's port (Pinky
                    answers, nothing listens there) means Ollama is not running and holds nothing - the switch goes on,
                    shows one line and records "ollama": "not running". Ollama holding a model, answering oddly or
@@ -70,13 +90,18 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 import conductor_config as cfg                                     # noqa: E402
+import model_profiles as _MP                                       # noqa: E402   (1.2.0) the preset file's path
+import run_log                                                     # noqa: E402   (1.2.0) the Pinky flag
+import hashlib                                                     # noqa: E402
 from engine import prompt_size                                     # noqa: E402
 from local_planner_client import PlannerError, _strip_fences       # noqa: E402
 
-CLIENT_VERSION = "1.1.0"
+CLIENT_VERSION = "1.2.0"
 DOOR_NAME = "llamacpp"
 DEFAULT_PORT = 9931                       # llama-server's own default port
-CARD_FLOOR_MIB = 6144                     # the user's floor: at least half of the card's 12,288 MiB after a load
+DESKTOP_MIB = 124                         # (1.2.0) the desktop's share of the card with llama.cpp running (the user, 2026-12-09 23:35: was 121)
+EMPTY_SLACK_MIB = 256                     # (1.2.0) "empty" = at most the desktop share + this; "on the card" = more
+CARD_SHARE = 0.80                         # (1.2.0) a load below 80 % of the model's own figure is a STOP (the user)
 BUSY = ("loaded", "loading", "unloading")  # a preset in any of these holds (or is about to hold) the card
 POLL_SECONDS = 1.0
 # the machine kinds a failed switch keeps (tree/planner.MACHINE_KINDS); any other kind becomes MODEL_SWITCH, so a
@@ -135,20 +160,34 @@ def refused(e: BaseException) -> bool:
 TRANSPORT: Callable[..., Dict[str, Any]] = http_transport   # the checks put a stand-in server here
 
 
-def card_mib(entry: Dict[str, Any]) -> Optional[float]:
-    """What a loaded preset holds on the graphics card(s), in MiB, from the router's own measure (GET /models:
-    memory.effective.devices, kind "device": model + context + compute). None = not measured."""
-    mem = entry.get("memory") if isinstance(entry.get("memory"), dict) else {}
-    eff = mem.get("effective") if isinstance(mem.get("effective"), dict) else None
-    if not eff or not isinstance(eff.get("devices"), list):
-        return None
-    total = 0.0
-    found = False
-    for d in eff["devices"]:
-        if isinstance(d, dict) and d.get("kind") == "device":
-            found = True
-            total += sum(float(d.get(k) or 0) for k in ("model", "context", "compute"))
-    return round(total / 1048576, 1) if found else None
+def local_presets_sha256() -> str:
+    """(1.2.0) SHA-256 of the ZenBook's preset file (data\\pinky_setup\\llama_presets.ini). Raises PlannerError."""
+    path = _MP.presets_path(cfg.MODEL_PROFILES)
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError as e:
+        raise PlannerError("MODEL_SWITCH", f"The preset file {path} cannot be read ({e}): make it with  python "
+                                           "model_profiles.py --llama-presets  and copy it to Pinky.")
+
+
+def pinky_flag(text: str) -> None:
+    """(1.2.0) One line in data\\logs\\PINKY_WORKER_ERROR.txt (run_log shows it in red at the start of every run).
+    Never raises: the STOP itself is what matters."""
+    try:
+        flag = Path(run_log.PINKY_FLAG)
+        flag.parent.mkdir(parents=True, exist_ok=True)
+        with open(flag, "a", encoding="utf-8", newline="\n") as f:
+            f.write(f"{datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}  {text}\n")
+    except Exception:
+        pass
+
+
+def flagged(kind: str, message: str) -> PlannerError:
+    """(1.2.0) A STOP that also raises the Pinky flag."""
+    pinky_flag(f"{kind}: {message}")
+    err = PlannerError(kind, message + f"  (Written to {run_log.PINKY_FLAG}: delete it once Pinky is fixed.)")
+    err.flagged = True
+    return err
 
 
 def status_of(entry: Dict[str, Any]) -> str:
@@ -235,6 +274,23 @@ class LlamaCppClient:
             raise PlannerError("WORKER_BUSY", "Pinky's worker is running a coding attempt. Everything is serial: "
                                               "wait until it has finished and run again.")
 
+    def worker_card(self) -> Dict[str, Any]:
+        """(1.2.0) GET /card from Pinky's worker: {used_mib, total_mib, presets_sha256, service_sha256}. The worker
+        must answer (the user, 2026-12-09): no answer or an odd answer = STOP + flag."""
+        try:
+            card = self.transport("GET", self._url("/card", self.worker_port), None,
+                                  float(cfg.HEARTBEAT_PING_TIMEOUT) + 20.0)
+        except PlannerError as e:
+            raise flagged("MODEL_SWITCH", f"Pinky's worker did not answer GET /card ({e.kind}): the card cannot be "
+                                          f"checked, so nothing is loaded. Is the worker R1.4.0 running? {e.message}")
+        ok = (isinstance(card.get("used_mib"), (int, float)) and isinstance(card.get("total_mib"), (int, float))
+              and not isinstance(card.get("used_mib"), bool) and card.get("total_mib", 0) > 0)
+        if not ok or card.get("error"):
+            raise flagged("MODEL_SWITCH", "Pinky's worker could not read the card"
+                          + (f": {card.get('error')}" if card.get("error") else f" (answer {json.dumps(card)[:200]})")
+                          + ". Check nvidia-smi on Pinky.")
+        return card
+
     def models(self) -> List[Dict[str, Any]]:
         listing = self.transport("GET", self._url("/models"), None, float(cfg.MODEL_CHECK_TIMEOUT))
         data = listing.get("data")
@@ -283,10 +339,21 @@ class LlamaCppClient:
         record: Dict[str, Any] = {"time": datetime.datetime.now().isoformat(timespec="seconds"), "door": DOOR_NAME,
                                   "purpose": "switch", "profile": self.profile.name, "preset": self.preset,
                                   "model": self.model, "unloaded": [], "loaded_already": False, "card_mib": None,
+                                  "card_before_mib": None, "card_expected_mib": None, "card_stamp": "",
                                   "warning": "", "error": ""}
+        model = self.profile.llama_model
         try:
             host = self.find()
             record["host"] = host
+            card = self.worker_card()                    # (1.2.0) the worker must answer, before anything else
+            mine = local_presets_sha256()
+            record["presets_sha256"] = mine[:12]
+            if card.get("presets_sha256") != mine:
+                raise flagged("MODEL_SWITCH", "Pinky's preset file is not the ZenBook's (SHA-256 "
+                              f"{str(card.get('presets_sha256') or 'none')[:12]} on Pinky, {mine[:12]} here): copy "
+                              "data\\pinky_setup\\llama_presets.ini to Pinky and restart the router.")
+            service = str(card.get("service_sha256") or "")
+            record["service_sha256"] = service[:12]
             self.check_worker_idle()
             held = self.ollama_loaded()
             record["ollama"] = self.ollama_state
@@ -309,13 +376,21 @@ class LlamaCppClient:
                                    float(cfg.MODEL_CHECK_TIMEOUT))
                     self._wait(str(m.get("id")), False, float(cfg.MODEL_UNLOAD_TIMEOUT))
                     record["unloaded"].append(m.get("id"))
-            mine = next(m for m in listing if m.get("id") == self.preset)
-            if status_of(mine) == "loaded":
+            mine_entry = next(m for m in listing if m.get("id") == self.preset)
+            if status_of(mine_entry) == "loaded":
                 record["loaded_already"] = True
-                entry = mine
+                entry = mine_entry
             else:
+                before = self.worker_card()               # (1.2.0) the card must be empty before a load
+                held_mib = float(before["used_mib"]) - DESKTOP_MIB
+                record["card_before_mib"] = round(held_mib, 1)
+                if held_mib > EMPTY_SLACK_MIB:
+                    raise flagged("MODEL_SWITCH", f"Before loading {self.preset} the card already holds {held_mib:.0f} "
+                                  f"MiB above the desktop share ({before['used_mib']:.0f} of {before['total_mib']:.0f} "
+                                  "MiB used) with no model loaded: something else holds it (a hand test, a crashed "
+                                  "process). Look at nvidia-smi on Pinky.")
                 self.say(f"  [llama.cpp] loading {self.preset} ({self.model}) on {host} ...")
-                if status_of(mine) != "loading":
+                if status_of(mine_entry) != "loading":
                     self.transport("POST", self._url("/models/load"), {"model": self.preset},
                                    float(cfg.MODEL_CHECK_TIMEOUT))
                 entry = self._wait(self.preset, True, float(cfg.MODEL_LOAD_TIMEOUT))
@@ -324,20 +399,33 @@ class LlamaCppClient:
             if busy != [self.preset]:
                 raise PlannerError("MODEL_SWITCH", f"After loading {self.preset} the llama.cpp server holds "
                                                    f"{', '.join(busy) or 'nothing'}; exactly one model must be loaded.")
-            entry = next((m for m in now if m.get("id") == self.preset), entry)
-            mib = card_mib(entry)
+            after = self.worker_card()                    # (1.2.0) the card after the load, from nvidia-smi
+            mib = round(float(after["used_mib"]) - DESKTOP_MIB, 1)
             record["card_mib"] = mib
-            if mib is None:
-                record["warning"] = ("the server did not report what the model holds on the card - check it on "
-                                     "Pinky with nvidia-smi")
+            if mib <= EMPTY_SLACK_MIB:
+                raise flagged("MODEL_SWITCH", f"{self.preset} put only {mib:.0f} MiB on the graphics card (above the "
+                              "desktop share): it is not on the card (the processor's memory, or a driver problem). "
+                              "Stopped.")
+            stamp = model.stamp_for(service) if model else ""
+            record["card_stamp"] = stamp
+            expected = model.expected_mib(service) if model else None
+            record["card_expected_mib"] = expected
+            if expected is not None and mib < CARD_SHARE * expected:
+                raise flagged("MODEL_SWITCH", f"{self.preset} put {mib:.0f} MiB on the graphics card, below 80 % of "
+                              f"its own figure ({expected:.0f} MiB, floor {CARD_SHARE * expected:.0f}): it landed "
+                              "mostly outside the card. Stopped.")
+            if expected is None:
+                why = ("never measured" if not model or model.card_mib is None
+                       else "measured with other load settings or another router service file")
+                record["warning"] = (f"the card figure of {self.preset} is unknown ({why}): this load put {mib:.0f} MiB "
+                                     f"on the card. Put  \"card_mib\": {mib:.0f}, \"card_stamp\": \"{stamp}\"  in its "
+                                     "model entry (data\\model_profiles.json)")
                 self.say(f"  [llama.cpp] WARNING: {record['warning']}")
-            elif mib < CARD_FLOOR_MIB:
-                raise PlannerError("MODEL_SWITCH", f"{self.preset} holds only {mib:.0f} MiB on the graphics card (the "
-                                                   f"floor is {CARD_FLOOR_MIB} MiB): it is not on the card. Stopped.")
             record["seconds"] = round(self.clock() - started, 1)
             self.say(f"  [llama.cpp] {self.preset} is the one model loaded"
                      + (" (it was already loaded)" if record["loaded_already"] else f" ({record['seconds']:.0f} s)")
-                     + (f"; {mib:.0f} MiB on the card" if mib is not None else ""))
+                     + f"; {mib:.0f} MiB on the card"
+                     + (f" (its own figure {expected:.0f} MiB)" if expected is not None else ""))
             return record
         except PlannerError as e:
             record["error"] = f"{e.kind}: {e.message}"
@@ -504,9 +592,13 @@ def describe_engines(transport=None, hosts=None, say=print) -> int:
             return 1
         for m in listing.get("data") or []:
             if isinstance(m, dict):
-                mib = card_mib(m)
-                say(f"llama.cpp preset {m.get('id')}: {status_of(m) or '?'}"
-                    + (f", {mib:.0f} MiB on the card" if mib is not None else ""))
+                say(f"llama.cpp preset {m.get('id')}: {status_of(m) or '?'}")
+        try:                                                    # (1.2.0) the card, from Pinky's worker
+            card = t("GET", f"http://{host}:{cfg.PINKY_PORT}/card", None, float(cfg.MODEL_CHECK_TIMEOUT) + 20.0)
+            say(f"the card (Pinky's worker, nvidia-smi): {card.get('used_mib')} of {card.get('total_mib')} MiB used "
+                f"(the desktop's share is about {DESKTOP_MIB} MiB)")
+        except PlannerError as e:
+            say(f"the card: Pinky's worker did not answer GET /card ({e.kind})")
         return 0
     return 1
 

@@ -1,6 +1,6 @@
 r"""run_log.py - ZenBook Conductor: every check and job writes a dated log file (what you see on screen, saved).
 
-VERSION 1.3.2  (internal names harness -> orchestrator, CR 49; 1.3.1 harness -> orchestrator, CR 48; 1.3.0 2026-11-26, the user's request: "when I run these jobs they update a file with date and time,
+VERSION 1.4.0  (the Pinky flag, CR 113; 1.3.2 internal names harness -> orchestrator, CR 49; 1.3.1 harness -> orchestrator, CR 48; 1.3.0 2026-11-26, the user's request: "when I run these jobs they update a file with date and time,
                 and Claude can read it as needed"; 1.1.0 colours on screen; 1.2.0 change log watch;
                 1.3.0 new folder layout, CR 21)
 
@@ -38,8 +38,16 @@ Change log watch (1.2.0, the user's decision 2026-11-28): every run first looks 
 Nothing is printed when all is well. This check does not depend on Claude: it runs on your screen, in your orchestrator.
 The folders can be changed with the environment variables ORCHESTRATOR_CHANGE_INBOX and ORCHESTRATOR_CHANGE_FLAG.
 
+Pinky flag (1.4.0, CR 113; the user, 2026-12-09): every run also prints a RED line while the file
+C:\AI\Orchestrator\data\logs\PINKY_WORKER_ERROR.txt exists. The llama.cpp door (llamacpp_client.py 1.2.0) adds a line
+to it at every STOP of its card check (Pinky's worker not answering, Pinky's preset file not the ZenBook's, the card
+holding memory before a load, a load not on the card or below its model's own figure). Read it, fix Pinky, then
+delete it. ORCHESTRATOR_PINKY_FLAG names another file (the checks use a temporary one).
+
 CHANGELOG
 ---------
+1.4.0  2026-12-09  CR 113: the Pinky flag (see above) - PINKY_FLAG and pinky_flag_warnings(); run() and the history
+                   view print its red line next to the change log's. Nothing else changed.
 1.3.2  2026-12-03  CR 49 (rename harness -> orchestrator, internal names):
                    the environment variables that can move the change-log folders are now ORCHESTRATOR_CHANGE_INBOX and
                    ORCHESTRATOR_CHANGE_FLAG (were HARNESS_...). Nobody sets them today; the defaults are unchanged.
@@ -68,7 +76,7 @@ import traceback
 from pathlib import Path
 from typing import Callable, List, Optional
 
-RUN_LOG_VERSION = "1.3.2"
+RUN_LOG_VERSION = "1.4.0"
 _DATA_DIR = Path(__file__).resolve().parent.parent / "data"   # C:\AI\Orchestrator\data (beside the code folder)
 LOG_DIR = _DATA_DIR / "logs"
 HISTORY_FILE = "run_history.log"
@@ -76,6 +84,7 @@ KEEP_PER_SCRIPT = 50
 CHANGE_INBOX = Path(os.environ.get("ORCHESTRATOR_CHANGE_INBOX", str(_DATA_DIR / "logs" / "change_inbox")))
 CHANGE_FLAG = Path(os.environ.get("ORCHESTRATOR_CHANGE_FLAG", str(_DATA_DIR / "logs" / "CHANGE_LOG_ERROR.txt")))
 CHANGE_STALE_SECONDS = 120
+PINKY_FLAG = Path(os.environ.get("ORCHESTRATOR_PINKY_FLAG", str(_DATA_DIR / "logs" / "PINKY_WORKER_ERROR.txt")))  # (1.4.0)
 RESULT_MARKERS = ("CHECKS PASSED", "CHECKS FAILED", "self-check:", "[STOP]", "DONE:", "[DONE]", "[HALTED]")
 
 
@@ -194,6 +203,21 @@ def change_log_warnings(inbox: Path = None, flag_file: Path = None, now: float =
     return out
 
 
+def pinky_flag_warnings(flag_file: Path = None) -> List[str]:
+    """(1.4.0) The red line about the Pinky flag (llamacpp_client's card check); empty when there is no flag.
+    Never raises."""
+    flag_file = PINKY_FLAG if flag_file is None else flag_file
+    try:
+        if flag_file.is_file():
+            lines = [x for x in flag_file.read_text(encoding="utf-8", errors="replace").splitlines() if x.strip()]
+            last = lines[-1][:120] if lines else ""
+            return [f"[PINKY] ERROR: the llama.cpp door stopped {len(lines)} time(s) on Pinky's card check - read "
+                    f"{flag_file}, fix Pinky, then delete it" + (f". Last: {last}" if last else "")]
+    except Exception:
+        pass
+    return []
+
+
 def _result_line(tail: List[str]) -> str:
     for line in reversed(tail):
         if any(m in line for m in RESULT_MARKERS):
@@ -235,7 +259,7 @@ def run(script: str, main: Callable[[], Optional[int]]) -> int:
     sys.stderr = _Tee(real_err, log_file, tail, colours_wanted(real_err))
     t0 = time.time()
     code = 1
-    for warning in change_log_warnings():          # (1.2.0) on screen in red, and in the log
+    for warning in change_log_warnings() + pinky_flag_warnings():   # (1.2.0, 1.4.0) on screen in red, and in the log
         print(warning)
     try:
         code = _call(main)
@@ -273,7 +297,7 @@ def _call(main: Callable[[], Optional[int]]) -> int:
 
 
 def show_history(lines: int = 15) -> int:
-    for warning in change_log_warnings():
+    for warning in change_log_warnings() + pinky_flag_warnings():
         print(colour_line(warning) if colours_wanted(sys.stdout) else warning)
     f = LOG_DIR / HISTORY_FILE
     if not f.exists():

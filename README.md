@@ -40,10 +40,15 @@ checked, logged and approved, and nothing happens in parallel.
   models on its own approved list, and every try records the profile it used.
 - **A second engine, on trial.** Beside Ollama, the worker machine can run llama.cpp's own server in router mode
   (one model loaded at a time), mainly for a *thinking cap*: a model may think, but only up to a set number of
-  tokens. llama.cpp profiles (`"provider": "llamacpp"`) name the model file, the window and the cap; the server's
-  preset file is made from them (`python model_profiles.py --llama-presets`). For now only the checker trial
-  (`checker_trial.py --checker <llama.cpp profile>`) uses them; before its first call `llamacpp_client.py` checks
-  that Ollama holds no model, loads the one preset and checks what it holds on the GPU.
+  tokens. llama.cpp *models* (the `"models"` part of the profile list) hold what is fixed at load time - the model
+  file, the window, the load settings and the model's measured GPU memory; llama.cpp profiles
+  (`"provider": "llamacpp"`) name a model and hold only what is sent with each request (thinking and its cap,
+  sampling, answer size), so several profiles share one load. The server's preset file is made from the models
+  (`python model_profiles.py --llama-presets`). For now only the checker trial
+  (`checker_trial.py --checker <llama.cpp profile>`) uses them; before its first call `llamacpp_client.py` asks the
+  worker for the GPU's memory (`nvidia-smi`) and the preset file's hash, checks that Ollama holds no model and the GPU
+  is empty, loads the one preset and checks that the model landed on the GPU (at least 80 % of its own measured
+  figure). A failed check stops the run and leaves a flag file that every later run shows in red until it is cleared.
 - **Change requests.** Every file change is requested, approved per file and recorded.
 - **Append-only change log.** `change_log_service.py` stores every change in a SQLite log that refuses UPDATE
   and DELETE, with a SHA-256 fingerprint chain that `verify` checks.

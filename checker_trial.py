@@ -1,6 +1,6 @@
 r"""checker_trial.py - the KNOWN-FAULT TEST of the tree's checker (backlog B3; roadmap.md sections 38 item 4, 39.6).
 
-VERSION 1.10.0  (2026-12-08, CR 97; 1.9.0 CR 86; 1.8.0 CR 85; 1.7.0 CR 83; 1.6.0 CR 79; 1.5.0 CR 75; 1.4.0 CR 61; 1.3.0 CR 60; 1.2.0 CR 59; 1.1.0 CR 58; 1.0.0 CR 56)
+VERSION 1.11.0  (2026-12-09, CR 113; 1.10.0 CR 97; 1.9.0 CR 86; 1.8.0 CR 85; 1.7.0 CR 83; 1.6.0 CR 79; 1.5.0 CR 75; 1.4.0 CR 61; 1.3.0 CR 60; 1.2.0 CR 59; 1.1.0 CR 58; 1.0.0 CR 56)
 
 What it does
   Measures a checker BEFORE it is trusted. It sends a frozen set of planned parts (a "checker test set", DATA in
@@ -91,6 +91,12 @@ program fault. A machine problem (Pinky away, a failed model switch) STOPS the t
 
 CHANGELOG
 ---------
+1.11.0 2026-12-09  CR 113 (roadmap 40 step 1; model_profiles 1.2.0: llama.cpp MODELS apart from profiles): --setting /
+                   --maker-setting on a llama.cpp profile change only what is sent with each request; every load
+                   setting is refused with a plain message naming the profile's MODEL entry (num_ctx as before; the
+                   file, the extra file and the server settings are not keys of --setting at all). A changed profile
+                   keeps its model entry (the same preset and load). The result's model_digest names the preset, its
+                   model file and the model's load stamp. Nothing else changed.
 1.10.0 2026-12-08  CR 97 (roadmap 40 step L2, the user 11:25-11:30: "update the profiles and check_trial.py to use
                    llama.cpp ... make sure the command line can override the defaults in the profile"): --checker and
                    --maker may name a LLAMACPP profile (trial only; model_profiles 1.1.0): its client is the new door
@@ -200,7 +206,7 @@ from tree.inspection import escaped_text               # noqa: E402
 from tree.planner import MACHINE_KINDS, design_title   # noqa: E402
 from tree import values as micro                       # noqa: E402   (1.6.0) the checker in small steps
 
-TRIAL_VERSION = "1.10.0"
+TRIAL_VERSION = "1.11.0"
 SET_FORMAT = "orchestrator checker test 1"
 RESULT_FORMAT = "orchestrator checker trial result 1"
 TESTS_DIR = cfg.WORKSPACE_ROOT / "checker_tests"
@@ -360,7 +366,9 @@ def model_digest(client: LocalPlannerClient) -> str:
     """The checker model's digest from Ollama's list (which build was tested). '' when not known (and for Gemini).
     (1.10.0) For a llama.cpp profile: its preset and model file."""
     if getattr(client.profile, "is_llamacpp", False):
-        return f"llama.cpp preset {client.profile.preset}: {client.profile.gguf}"
+        m = getattr(client.profile, "llama_model", None)            # (1.11.0) + the model's load stamp
+        return (f"llama.cpp preset {client.profile.preset}: {client.profile.gguf}"
+                + (f" (load stamp {m.load_stamp()})" if m else ""))
     if not client.profile.is_local:
         return ""
     try:
@@ -880,13 +888,15 @@ def apply_set(profile, values: List[str], flag: str = "--setting"):
         load_keys = [k for k in LLAMA_LOAD_KEYS if k in changes]
         if load_keys:
             raise TrialError(f"{flag} {load_keys[0]}: for a llama.cpp profile the window is fixed when the model is "
-                             "LOADED - change it in the profile, make the preset file again (python model_profiles.py "
-                             "--llama-presets), copy it to Pinky and restart the server.")
+                             f"LOADED - change it in its model entry '{profile.model}' (\"models\" in the profile "
+                             "list), make the preset file again (python model_profiles.py --llama-presets), copy it "
+                             "to Pinky and restart the server.")
     if "presence_penalty" in extra and not 0 <= extra["presence_penalty"] <= 2:
         raise TrialError(f"{flag} presence_penalty: the value must be from 0 to 2.")
     try:
         data = json.loads(Path(cfg.MODEL_PROFILES_PATH).read_text(encoding="utf-8"))
         raw_profile = dict(data["profiles"][profile.name])
+        raw_models = dict(data.get("models") or {})                  # (1.11.0) llama.cpp model entries
     except Exception as e:
         raise TrialError(f"Cannot read the profile {profile.name} from {cfg.MODEL_PROFILES_PATH}: {e}")
     raw_profile.update({k: v for k, v in changes.items() if k not in extra})
@@ -894,10 +904,10 @@ def apply_set(profile, values: List[str], flag: str = "--setting"):
         for key in ("think_budget", "think_budget_message", "effort"):
             raw_profile.pop(key, None)
     try:
-        _MP._check_profile(profile.name, raw_profile)
+        _MP._check_profile(profile.name, raw_profile, raw_models)
     except _MP.ProfileError as e:
         raise TrialError(f"{flag}: {e}")
-    changed = _MP.Profile(profile.name, raw_profile)
+    changed = _MP.Profile(profile.name, raw_profile, getattr(cfg.MODEL_PROFILES, "models", {}))
     changed.extra_options = extra                  # (1.8.0) added to the client's requests by with_extra()
     changed.name = profile.name + "+" + ",".join(f"{k}={str(v).lower() if isinstance(v, bool) or v is None else v}"
                                                 for k, v in changes.items())
