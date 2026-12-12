@@ -49,6 +49,12 @@ checked, logged and approved, and nothing happens in parallel.
   worker for the GPU's memory (`nvidia-smi`) and the preset file's hash, checks that Ollama holds no model and the GPU
   is empty, loads the one preset and checks that the model landed on the GPU (at least 80 % of its own measured
   figure). A failed check stops the run and leaves a flag file that every later run shows in red until it is cleared.
+- **Level tests, frozen before any run.** `chapter_trial.py` runs the first level test (design document -> chapters):
+  a writer model groups the design document's numbered rules into chapters, or asks questions and stops. The test is
+  data, frozen beforehand (`data/level_tests/`): the design document is pinned by its SHA-256, and the reference
+  chapters and the answer key are never sent to the model. Code checks every reply (only real rule numbers, every
+  rule placed, exactly one of questions or chapters); a human-level judge scores what code cannot. Questions are
+  answered from the frozen answer key through a reviewed answers file, and `--continue` runs the next round.
 - **Change requests.** Every file change is requested, approved per file and recorded.
 - **Append-only change log.** `change_log_service.py` stores every change in a SQLite log that refuses UPDATE
   and DELETE, with a SHA-256 fingerprint chain that `verify` checks.
@@ -90,6 +96,7 @@ python check_tree_groundwork.py
 python check_tree_two_level.py
 python check_checker_trial.py
 python check_llamacpp.py
+python check_chapter_trial.py
 python check_change_log.py
 python work_order.py
 ```
