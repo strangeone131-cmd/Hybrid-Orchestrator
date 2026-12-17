@@ -55,6 +55,13 @@ checked, logged and approved, and nothing happens in parallel.
   chapters and the answer key are never sent to the model. Code checks every reply (only real rule numbers, every
   rule placed, exactly one of questions or chapters); a human-level judge scores what code cannot. Questions are
   answered from the frozen answer key through a reviewed answers file, and `--continue` runs the next round.
+  `branch_trial.py` runs the level 2 test (one chapter -> branches): the level 1 design document is written once by
+  a strong model with the author's answers, approved and frozen; a writer model then splits ONE chapter at a time into
+  branches (job, covered requirement numbers, uses / provides, acceptance checks, leaf or split). Code removes the
+  source tags, checks the form, coverage of every requirement, the links between chapters and between sibling
+  branches; the rest is judged against frozen criteria. `branch_repair_trial.py` runs the same test the way the
+  planner works: a reply refused by the code checks goes back to the writer with the problems named, up to a cap,
+  and the first-try and final results are both kept.
 - **Change requests.** Every file change is requested, approved per file and recorded.
 - **Append-only change log.** `change_log_service.py` stores every change in a SQLite log that refuses UPDATE
   and DELETE, with a SHA-256 fingerprint chain that `verify` checks.
@@ -97,6 +104,8 @@ python check_tree_two_level.py
 python check_checker_trial.py
 python check_llamacpp.py
 python check_chapter_trial.py
+python check_branch_trial.py
+python check_branch_repair_trial.py
 python check_change_log.py
 python work_order.py
 ```
