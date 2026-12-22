@@ -1,0 +1,43 @@
+{
+ "name": "StartPositions",
+ "steps": [
+  {
+   "step": "order",
+   "ok": true,
+   "seconds": 57.84
+  },
+  {
+   "step": "code qwen order 1",
+   "ok": true,
+   "seconds": 3.65,
+   "why": "PASS StartPositions (1 checks)",
+   "code": "namespace LowLetters\n{\n    public class StartPositions\n    {\n        public int[] Get()\n        {\n            return new int[] { 700, 100, 700, 700, 100, 700, 100, 100 };\n        }\n    }\n}\n"
+  }
+ ],
+ "by": "qwen order",
+ "order": {
+  "rules": [
+   "Class to write: in namespace LowLetters, declare `public class StartPositions` (C# .NET 8, per S.1). It has no base class other than object, implements no interface, and keeps its implicit public parameterless constructor - do NOT declare any constructor of your own.",
+   "The class has exactly ONE public member and nothing else public: `public int[] Get()`. It is an instance method (no `static` keyword), so the caller writes `new StartPositions().Get()`. No overloads, no other methods, no properties, no fields, no events, no nested types.",
+   "WHAT IS REMEMBERED BETWEEN CALLS: nothing at all. The class holds no field, no static field, no cached array, no counter, no flag, no last-result. Every call to Get() computes its answer from literal constants only, so two calls can never differ and two threads calling it at the same time cannot interfere.",
+   "Get() takes no parameters and returns `int[]` of EXACTLY length 8. It allocates a NEW array inside the method on every call (`return new int[] { ... };`) and never returns a stored or shared array, so a caller that writes into the returned array cannot change the result of any later call.",
+   "MEANING OF THE 8 SLOTS, fixed in this order and never reordered (the order A, B, C, D is the priority order of C4.6): index [0] = A's x, [1] = A's y, [2] = B's x, [3] = B's y, [4] = C's x, [5] = C's y, [6] = D's x, [7] = D's y. x is counted across from the left edge of the drawing area, y is counted down from the top edge (S.3); each number is the CENTRE of that letter's box (S.4), in pixels.",
+   "EXACT VALUES to put in the array, as int literals: [0] = 700, [1] = 100, [2] = 700, [3] = 700, [4] = 100, [5] = 700, [6] = 100, [7] = 100. That is A (700,100), B (700,700), C (100,700), D (100,100) - the four places of C4.1, i.e. where phase 1 left them (C3).",
+   "These eight numbers are constants of C4.1: they do NOT depend on the box size w or h (S.4), on the drawing-area size, on any earlier phase, on any argument, or on the time of day. Do no arithmetic in this class: no division by 2, no adding or subtracting w or h, no rounding, no conversion - just the eight literals above.",
+   "Get() never returns null, never throws, never blocks, never waits, never starts a timer, never touches a Form, a Control, a Graphics object or the screen. It is a pure calculation and must be callable from a test with no window and no message loop.",
+   "Get() does NOT check S.8 (no touching) or S.9 (inside the window) and does not know w or h; checking and enforcing those belongs to the phase 2 mover. This class only hands over the eight start centres.",
+   "Determinism (N4 / C4.8): the same call always produces the same eight numbers in the same eight slots, so the run is never different for the same box size."
+  ],
+  "edge_cases": [
+   "Get() is called first, before any other class has run and with no box size known: it returns the int[8] {700, 100, 700, 700, 100, 700, 100, 100}.",
+   "Get() is called once with the box size w = 40, h = 60 in mind and once with w = 200, h = 20: both calls return the same eight numbers {700, 100, 700, 700, 100, 700, 100, 100}, because none of them depend on w or h.",
+   "The caller writes 0 into element [3] of the array returned by one call and then calls Get() again: the second call returns a fresh array {700, 100, 700, 700, 100, 700, 100, 100}, unaffected by that change.",
+   "Get() is called and its result is compared by reference with the result of the previous call: the two references are different arrays, while all eight numbers in them are equal.",
+   "Get() is called 1000 times in a loop: every one of the 1000 returned arrays has length 8 and holds 700, 100, 700, 700, 100, 700, 100, 100 in that order.",
+   "Get() is called from a test with no window, no form and no message loop: it returns {700, 100, 700, 700, 100, 700, 100, 100} without throwing and without creating any window.",
+   "Get() is called on two threads at the same moment: both calls return arrays with the same eight numbers, because the class remembers nothing between calls."
+  ]
+ },
+ "code": "namespace LowLetters\n{\n    public class StartPositions\n    {\n        public int[] Get()\n        {\n            return new int[] { 700, 100, 700, 700, 100, 700, 100, 100 };\n        }\n    }\n}\n",
+ "seconds": 314
+}

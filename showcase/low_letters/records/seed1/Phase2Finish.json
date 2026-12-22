@@ -1,0 +1,46 @@
+{
+ "name": "Phase2Finish",
+ "steps": [
+  {
+   "step": "order",
+   "ok": true,
+   "seconds": 60.55
+  },
+  {
+   "step": "code qwen order 1",
+   "ok": true,
+   "seconds": 5.0,
+   "why": "PASS Phase2Finish (54 checks)",
+   "code": "namespace LowLetters\n{\n    public class Phase2Finish\n    {\n        public bool Finished(int[] positions, int[] targets)\n        {\n            if (positions == null)\n            {\n                return false;\n            }\n\n            if (targets == null)\n            {\n                return false;\n            }\n\n            if (positions.Length < 8)\n            {\n                return false;\n            }\n\n            if (targets.Length < 8)\n            {\n                return false;\n            }\n\n            for (int i = 0; i < 8; i++)\n            {\n                if (positions[i] != targets[i])\n                {\n                    return false;\n                }\n            }\n\n            return true;\n        }\n    }\n}\n"
+  }
+ ],
+ "by": "qwen order",
+ "order": {
+  "rules": [
+   "CLASS: Phase2Finish, namespace LowLetters, C# .NET 8 Windows Forms project. It has exactly ONE public member: public bool Finished(int[] positions, int[] targets). No other public members, no public fields, no public properties, no events, no constructors that hold state.",
+   "MEANING OF THE TWO ARRAYS (both are ONE int[] of 8 numbers, fixed order, index 0..7): index 0 = A's x, 1 = A's y, 2 = B's x, 3 = B's y, 4 = C's x, 5 = C's y, 6 = D's x, 7 = D's y. 'positions' holds the four letters' CURRENT box centres after the tick that has just been taken; 'targets' holds the four C4.3 target centres, which the caller computes from the common box size w and h (both even) as: index 0 = 395 - w/2, 1 = 395 - h/2, 2 = 405 + w/2, 3 = 395 - h/2, 4 = 405 + w/2, 5 = 405 + h/2, 6 = 395 - w/2, 7 = 405 + h/2. This class does NOT compute the targets; it only receives them.",
+   "GUARD FIRST: if positions is null, or targets is null, or positions.Length < 8, or targets.Length < 8, return false immediately. Never throw an exception, never read outside the array.",
+   "COMPARISON: for i = 0 to 7 (in this order) test positions[i] == targets[i] as an exact integer equality. No tolerance, no rounding, no 'close enough', no absolute value, no sign handling: a letter that is 1 pixel away from its target is NOT on its target.",
+   "RESULT: return true if and only if all eight of those comparisons are equal (that is, all four letters' centres are exactly on their targets); return false as soon as any one of the eight differs.",
+   "Only the first 8 entries of each array are read; entries at index 8 and beyond are ignored and do not affect the result.",
+   "NO STATE REMEMBERED BETWEEN CALLS: the method reads only its two arguments and stores nothing (no fields, no static variables, no counters, no 'first call' memory). Therefore calling it twice with the same two arrays gives the same answer, the order and number of calls does not matter, and the same box size always gives the same answer (no chance, no time, no randomness, no window).",
+   "NO SIDE EFFECTS: the method writes no element of either array, changes no other object, draws nothing, touches no control, and does not read the clock.",
+   "WHAT IT DOES NOT CHECK: it does not check S.8 (no touching), S.9 (inside the window), S.6 (step size), phase 1, or whether the letters are still moving. It answers only the question 'are all four letters exactly on their C4.3 targets right now'.",
+   "USE BY THE CALLER: the caller calls this once after each tick of phase 2, passing the positions just stepped and the targets of C4.3; when it returns true the caller reports 'phase 2 finished' to C2. The reporting itself is not done inside this class."
+  ],
+  "edge_cases": [
+   "With w = 60 and h = 60 the targets are {365,365,435,365,435,435,365,435}, so positions = {365,365,435,365,435,435,365,435} and those targets give true.",
+   "With w = 60 and h = 60, positions = {364,365,435,365,435,435,365,435} (A one pixel left of its target) gives false.",
+   "With w = 60 and h = 60, positions = {365,365,435,365,435,435,365,434} (D one pixel above its target) gives false.",
+   "With w = 60 and h = 60, positions = {700,100,700,700,100,700,100,100} (the C4.1 start, nobody has moved) gives false.",
+   "With w = 200 and h = 20 the targets are {295,385,505,385,505,415,295,415}, so positions equal to exactly those eight numbers gives true.",
+   "With w = 20 and h = 200 the targets are {385,295,415,295,415,505,385,505}, so positions equal to exactly those eight numbers gives true.",
+   "positions = {365,365,435,365,435,435,365,435} but targets has only 7 entries gives false (guard, no exception).",
+   "positions = null with any targets gives false (guard, no exception).",
+   "Both arrays have 10 entries whose first 8 are equal to {365,365,435,365,435,435,365,435} gives true, the last two entries being ignored.",
+   "Calling Finished twice with the same two arrays returns the same value both times, because the method remembers nothing between calls."
+  ]
+ },
+ "code": "namespace LowLetters\n{\n    public class Phase2Finish\n    {\n        public bool Finished(int[] positions, int[] targets)\n        {\n            if (positions == null)\n            {\n                return false;\n            }\n\n            if (targets == null)\n            {\n                return false;\n            }\n\n            if (positions.Length < 8)\n            {\n                return false;\n            }\n\n            if (targets.Length < 8)\n            {\n                return false;\n            }\n\n            for (int i = 0; i < 8; i++)\n            {\n                if (positions[i] != targets[i])\n                {\n                    return false;\n                }\n            }\n\n            return true;\n        }\n    }\n}\n",
+ "seconds": 255
+}

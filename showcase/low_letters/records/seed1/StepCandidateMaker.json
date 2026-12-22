@@ -1,0 +1,52 @@
+{
+ "name": "StepCandidateMaker",
+ "steps": [
+  {
+   "step": "order",
+   "ok": true,
+   "seconds": 103.81
+  },
+  {
+   "step": "code qwen order 1",
+   "ok": true,
+   "seconds": 9.3,
+   "why": "PASS StepCandidateMaker (209 checks)",
+   "code": "namespace LowLetters\n{\n    /// <summary>\n    /// Computes the place a single letter would be after its one wanted step toward its goal.\n    /// Nothing is remembered between calls: every answer comes from the four arguments alone.\n    /// </summary>\n    public class StepCandidateMaker\n    {\n        public int[] Candidate(int x, int y, int goalX, int goalY)\n        {\n            int dx = goalX - x;\n            int dy = goalY - y;\n\n            if (dx == 0 && dy == 0)\n            {\n                return new int[0];\n            }\n\n            int stepX;\n            if (dx == 0)\n            {\n                stepX = 0;\n            }\n            else if (dx > 0)\n            {\n                stepX = dx >= 10 ? 10 : dx;\n            }\n            else\n            {\n                stepX = dx <= -10 ? -10 : dx;\n            }\n\n            int stepY;\n            if (dy == 0)\n            {\n                stepY = 0;\n            }\n            else if (dy > 0)\n            {\n                stepY = dy >= 10 ? 10 : dy;\n            }\n            else\n            {\n                stepY = dy <= -10 ? -10 : dy;\n            }\n\n            return new int[] { x + stepX, y + stepY };\n        }\n    }\n}\n"
+  }
+ ],
+ "by": "qwen order",
+ "order": {
+  "rules": [
+   "CLASS: StepCandidateMaker, namespace LowLetters. PUBLIC MEMBERS, exactly these and nothing else: public int[] Candidate(int x, int y, int goalX, int goalY). No other public or protected members, no fields, no properties, no constructors with parameters, no static data.",
+   "REMEMBERED STATE: none. The class keeps nothing between calls: no field, no counter, no cache, no last-call memory. Every answer is computed from the four arguments of that call alone, so the same four arguments always give the same answer (this is what makes the run chance-free, C4.8/N4).",
+   "MEANING OF THE ARGUMENTS: x, y = the centre of the letter's box right now, in pixels of the drawing area (x counted across from the left edge, y counted down from the top edge, (0,0) = top-left). goalX, goalY = the centre of the box where this letter must end (one of the four targets of C4.3). All four are plain int pixel values; they may be any int, including 0, negative values, or values outside the 800x800 drawing area.",
+   "MEANING OF THE RESULT: an int[] of exactly 2 numbers, [0] = the x of the box centre after the one wanted step, [1] = the y after that step; OR an empty array (length 0) when the letter is already exactly on its goal. The array is created fresh on every call; never return a stored array that a later call could modify.",
+   "STEP SIZE RULE (S.6): one step moves 0 or 10 pixels on each axis, so a diagonal step is 10 across and 10 down or up; a step may move less than 10 pixels on an axis only when that step lands exactly on the goal's coordinate on that axis. The class never moves more than 10 on an axis and never overshoots the goal on an axis.",
+   "RULE 1 - the differences: compute dx = goalX - x and dy = goalY - y as int arithmetic (they may be negative).",
+   "RULE 2 - already on the goal: if dx == 0 AND dy == 0, return a new empty int[] (length 0) and do nothing else. This is the only case that gives an empty array.",
+   "RULE 3 - the across component stepX: if dx == 0 then stepX = 0; if dx > 0 then stepX = 10 when dx >= 10, otherwise stepX = dx; if dx < 0 then stepX = -10 when dx <= -10, otherwise stepX = dx. In short stepX = sign(dx) * min(10, |dx|), and it is 0 when dx = 0.",
+   "RULE 4 - the down/up component stepY: exactly as RULE 3 but with dy: if dy == 0 then stepY = 0; if dy > 0 then stepY = 10 when dy >= 10, otherwise stepY = dy; if dy < 0 then stepY = -10 when dy <= -10, otherwise stepY = dy.",
+   "RULE 5 - the answer: return new int[] { x + stepX, y + stepY }. Nothing else is added, subtracted, clamped or rounded.",
+   "SHAPE OF THE WANTED STEP (C4.4): the step is diagonal (stepX and stepY both non-zero) exactly when dx != 0 and dy != 0; it is straight across (stepY = 0, stepX non-zero) exactly when dy == 0 and dx != 0; it is straight down/up (stepX = 0, stepY non-zero) exactly when dx == 0 and dy != 0. Repeated calls from the start therefore walk diagonally toward the goal until one axis matches it, then walk straight along the other axis, the last step on each axis being the remaining distance when that distance is smaller than 10.",
+   "LANDING: after a call, the new x equals goalX exactly when |dx| <= 10, and the new y equals goalY exactly when |dy| <= 10; the letter is on its goal after this call exactly when |dx| <= 10 and |dy| <= 10.",
+   "WHAT THIS CLASS DOES NOT DO: it does not look at the other three letters, does not check S.8 (no touching) or S.9 (whole box inside the drawing area), does not wait, does not step sideways or away, and does not reject anything. It may return a place outside the drawing area or a place on top of another letter; the caller (the planner of N1/N2) is responsible for rejecting such steps and for the priority A, B, C, D.",
+   "NO EXCEPTIONS: for any int arguments, including negative coordinates, goals far outside the window, and goals equal to the current position, the method returns an array and never throws."
+  ],
+  "edge_cases": [
+   "Candidate(100, 100, 100, 100) returns an empty array (length 0), because dx = 0 and dy = 0: the letter is already exactly on its goal.",
+   "Candidate(700, 100, 365, 375) - the C4.1 start of A with box size w = 60, h = 40, whose C4.3 target is (395 - 30, 395 - 20) = (365, 375) - returns [690, 110], because dx = -335 and dy = 275 are both at least 10 in size, so the wanted step is 10 left and 10 down.",
+   "Candidate(365, 700, 365, 405) returns [365, 690], because dx = 0 (the across axis already matches the goal) and dy = -295, so the step is straight up 10 pixels.",
+   "Candidate(375, 405, 365, 405) returns [365, 405], because dx = -10 lands exactly on the goal's x and dy = 0, so the step is 10 left and 0 down.",
+   "Candidate(370, 700, 365, 405) returns [365, 690], because dx = -5 is smaller than 10 so the step is exactly 5 left (landing on the goal's x) while dy = -295 gives 10 up.",
+   "Candidate(365, 404, 365, 405) returns [365, 405], because dx = 0 and dy = 1, so the last step is 1 pixel down and the letter ends exactly on its goal.",
+   "Candidate(385, 385, 395, 395) returns [395, 395], because dx = 10 and dy = 10 make one full diagonal step that lands on the goal.",
+   "Candidate(405, 405, 395, 395) returns [395, 395], because dx = -10 and dy = -10 make one full diagonal step up-left that lands on the goal.",
+   "Candidate(100, 100, 365, 375) returns [110, 110], because dx = 265 and dy = 275 are both at least 10, so the wanted step is 10 right and 10 down.",
+   "Candidate(700, 700, 365, 700) returns [690, 700], because dy = 0 and dx = -335, so the step is straight 10 left with no vertical movement.",
+   "Candidate(-5, 3, 400, 400) returns [5, 13] and throws nothing, because negative coordinates are handled by the same rules: dx = 405 and dy = 397 are both at least 10, so the step is 10 right and 10 down.",
+   "Calling Candidate(700, 100, 365, 375) twice in a row returns [690, 110] both times, and a following call Candidate(690, 110, 365, 375) returns [680, 120], showing that nothing is remembered between calls."
+  ]
+ },
+ "code": "namespace LowLetters\n{\n    /// <summary>\n    /// Computes the place a single letter would be after its one wanted step toward its goal.\n    /// Nothing is remembered between calls: every answer comes from the four arguments alone.\n    /// </summary>\n    public class StepCandidateMaker\n    {\n        public int[] Candidate(int x, int y, int goalX, int goalY)\n        {\n            int dx = goalX - x;\n            int dy = goalY - y;\n\n            if (dx == 0 && dy == 0)\n            {\n                return new int[0];\n            }\n\n            int stepX;\n            if (dx == 0)\n            {\n                stepX = 0;\n            }\n            else if (dx > 0)\n            {\n                stepX = dx >= 10 ? 10 : dx;\n            }\n            else\n            {\n                stepX = dx <= -10 ? -10 : dx;\n            }\n\n            int stepY;\n            if (dy == 0)\n            {\n                stepY = 0;\n            }\n            else if (dy > 0)\n            {\n                stepY = dy >= 10 ? 10 : dy;\n            }\n            else\n            {\n                stepY = dy <= -10 ? -10 : dy;\n            }\n\n            return new int[] { x + stepX, y + stepY };\n        }\n    }\n}\n",
+ "seconds": 339
+}

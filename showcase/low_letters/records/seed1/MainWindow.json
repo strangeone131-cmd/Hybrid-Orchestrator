@@ -1,0 +1,47 @@
+{
+ "name": "MainWindow",
+ "steps": [
+  {
+   "step": "order",
+   "ok": true,
+   "seconds": 72.58
+  },
+  {
+   "step": "code qwen order 1",
+   "ok": true,
+   "seconds": 4.56,
+   "why": "PASS MainWindow (4 checks)",
+   "code": "namespace LowLetters\n{\n    public class MainWindow : System.Windows.Forms.Form\n    {\n        public MainWindow()\n        {\n            AutoScaleMode = System.Windows.Forms.AutoScaleMode.None;\n            ClientSize = new System.Drawing.Size(800, 800);\n            FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedSingle;\n            MaximizeBox = false;\n            BackColor = System.Drawing.Color.Black;\n            Text = \"LowLetters\";\n        }\n    }\n}\n"
+  }
+ ],
+ "by": "qwen order",
+ "order": {
+  "rules": [
+   "R1 (class shape): Create the file with namespace LowLetters; inside it declare 'public class MainWindow : System.Windows.Forms.Form'. The class declares NO other members at all — no fields, no properties, no methods, no events, neither public nor private — except the single constructor in R2.",
+   "R2 (public MainWindow()): This is the only public member. It takes no parameters and returns nothing. The program calls it exactly once, when the program starts, and it performs all the setup described below and then returns. It does not call Show, Application.Run or DoEvents; showing the window is the caller's job.",
+   "R3 (what the constructor sets, in this order, on 'this'): (1) AutoScaleMode = System.Windows.Forms.AutoScaleMode.None, so the sizes below are exact device pixels and are not scaled by the display DPI; (2) ClientSize = new System.Drawing.Size(800, 800) — set ClientSize, NEVER the form's Size, so that the 800 x 800 is the drawing area (the inside of the window, without title bar and borders) and not the outer window; (3) FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedSingle, so the window cannot be resized by dragging an edge or corner; (4) MaximizeBox = false, so there is no maximize button and the window can never become larger than an 800 x 800 client area; (5) BackColor = System.Drawing.Color.Black, so the whole drawing area is black; (6) Text = \"LowLetters\" as the title-bar text (the design does not fix the title; this exact value is used).",
+   "R4 (what the constructor must NOT set): leave StartPosition at its framework default (the design does not fix where the window appears); set no menu, no toolbar, no status bar, no AutoScroll, no icon change, no transparency, no TopMost, no MinimumSize/MaximumSize, no Opacity. Nothing else is touched.",
+   "R5 (no drawing here): The constructor draws nothing. It does not subscribe to the Paint event (no 'this.Paint += ...'), does not override OnPaint, does not call Invalidate, and does not create any child control (no Label, PictureBox, Panel). Another class paints the four letters on this form through its Paint event; this class only provides the black 800 x 800 surface.",
+   "R6 (no motion, no measuring here): The constructor starts no timer, moves nothing, computes no positions, knows nothing about the corner points (100,100), (700,100), (700,700), (100,700), does not measure the font and does not compute w and h. Those belong to other classes.",
+   "R7 (closing by hand ends the program cleanly): The constructor adds no handler to FormClosing or FormClosed and does not override OnFormClosing or OnClosed, so nothing cancels, blocks or delays the close. When the user clicks the X in the title bar or presses Alt+F4, the form closes with the framework's default behaviour and, because this is the program's only form and the main form of the message loop, the application ends cleanly: no exception, no hang, exit code 0. This must work at any moment, including while letters are moving.",
+   "R8 (what is remembered between calls): Nothing. The constructor stores no state in fields, statics or singletons, so every instance is an independent 800 x 800 black non-resizable window. The only thing remembered is the form's own property values set in R3, which the framework keeps for the life of that window."
+  ],
+  "edge_cases": [
+   "Input: the program starts and the constructor runs once. Result: an 800 x 800 pixel black, non-resizable window titled \"LowLetters\" exists, with no letter drawn on it.",
+   "Input: the user drags any edge or corner of the window. Result: nothing changes — the client area stays exactly 800 x 800 pixels, because FormBorderStyle is FixedSingle.",
+   "Input: the user clicks the maximize button. Result: there is no maximize button (MaximizeBox = false), so nothing happens.",
+   "Input: the user double-clicks the title bar. Result: nothing happens — the window is neither maximized nor resized.",
+   "Input: the user clicks the X in the title bar. Result: the form closes and the application exits cleanly with exit code 0 and no exception.",
+   "Input: the user presses Alt+F4 while the window is open. Result: exactly the same as clicking the X — the form closes and the program ends cleanly.",
+   "Input: the user closes the window while letters are moving (a timer in another class is ticking). Result: the window closes immediately and the program ends; nothing in this class blocks, cancels or delays the close.",
+   "Input: another class raises the Paint event on this form. Result: only the default form painting runs and fills the 800 x 800 client area black; no letter appears, because no Paint handler is attached here.",
+   "Input: the pixel at client coordinate (0,0) is read after the window is shown. Result: it is black (0,0,0), the top-left pixel of the drawing area.",
+   "Input: the pixel at client coordinate (799,799) is read after the window is shown. Result: it is black, because the client area is exactly 800 x 800 so that pixel exists, while the pixel at (800,0) does not exist.",
+   "Input: the display scaling is 150% (any DPI other than 100%). Result: the client area is still exactly 800 x 800 device pixels, because AutoScaleMode is None.",
+   "Input: the constructor is called a second time, creating a second instance. Result: a second, independent 800 x 800 black non-resizable window is created and no state is shared with the first instance.",
+   "Input: the window is opened on a screen whose usable area is smaller than the window. Result: the window keeps its 800 x 800 client area and cannot be resized; part of it may lie off-screen, but the drawing-area coordinates are unchanged."
+  ]
+ },
+ "code": "namespace LowLetters\n{\n    public class MainWindow : System.Windows.Forms.Form\n    {\n        public MainWindow()\n        {\n            AutoScaleMode = System.Windows.Forms.AutoScaleMode.None;\n            ClientSize = new System.Drawing.Size(800, 800);\n            FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedSingle;\n            MaximizeBox = false;\n            BackColor = System.Drawing.Color.Black;\n            Text = \"LowLetters\";\n        }\n    }\n}\n",
+ "seconds": 281
+}

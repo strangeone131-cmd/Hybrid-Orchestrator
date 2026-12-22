@@ -1,0 +1,52 @@
+{
+ "name": "RunOrder",
+ "steps": [
+  {
+   "step": "order",
+   "ok": true,
+   "seconds": 93.89
+  },
+  {
+   "step": "code qwen order 1",
+   "ok": true,
+   "seconds": 72.41,
+   "why": "PASS RunOrder (2 checks)",
+   "code": "namespace LowLetters\n{\n    public class RunOrder\n    {\n        private int stage;\n        private int waitTicksLeft;\n\n        public RunOrder()\n        {\n            stage = 1;\n            waitTicksLeft = 0;\n        }\n\n        public string Next(bool phase1Finished, bool phase2Finished)\n        {\n            if (stage == 1)\n            {\n                if (phase1Finished)\n                {\n                    stage = 2;\n                    waitTicksLeft = 50;\n                }\n                else\n                {\n                    return \"step1\";\n                }\n            }\n\n            if (stage == 2)\n            {\n                if (waitTicksLeft > 0)\n                {\n                    waitTicksLeft = waitTicksLeft - 1;\n                    return \"wait\";\n                }\n\n                stage = 3;\n                return \"step2\";\n            }\n\n            if (stage == 3)\n            {\n                if (phase2Finished)\n                {\n                    stage = 4;\n                    waitTicksLeft = 50;\n                }\n                else\n                {\n                    return \"step2\";\n                }\n            }\n\n            if (stage == 4)\n            {\n                if (waitTicksLeft > 0)\n                {\n                    waitTicksLeft = waitTicksLeft - 1;\n                    return \"wait\";\n                }\n\n                stage = 5;\n                return \"close\";\n            }\n\n            return \"none\";\n        }\n    }\n}\n"
+  }
+ ],
+ "by": "qwen order",
+ "order": {
+  "rules": [
+   "Class RunOrder in namespace LowLetters. It is pure logic: it holds no window, no timer, no Thread.Sleep and no drawing. It never moves letters and never closes the program itself - it only returns one of the five texts; the caller (the tick handler) does the moving (C3/C4), the redrawing (C1.3) and the closing (C2.4).",
+   "Remembered between calls: exactly two private int fields, 'stage' and 'waitTicksLeft'. The constructor sets stage = 1 and waitTicksLeft = 0. Nothing else is remembered, and no field is static, so two RunOrder objects run independently.",
+   "Meaning of 'stage': 1 = phase 1 is stepping (C2.1), 2 = the 5-second wait after phase 1 (C2.3), 3 = phase 2 is stepping (C2.3), 4 = the 5-second wait after phase 2 (C2.4), 5 = the program has been closed. Meaning of 'waitTicksLeft': how many more 'wait' ticks are still owed in the current wait; it is only read and written in stage 2 and stage 4.",
+   "A wait of 5 seconds is exactly 50 whole ticks, because one tick is 0.1 seconds (5 / 0.1 = 50). The number 50 is used for both waits.",
+   "public string Next(bool phase1Finished, bool phase2Finished) is called once per tick, before anything moves, and returns exactly one of the five strings \"step1\", \"wait\", \"step2\", \"close\", \"none\" - lowercase, no extra characters. It decides only from 'stage' plus the parameters named in that stage.",
+   "stage 1: if phase1Finished is true, set stage = 2 and waitTicksLeft = 50 and return \"wait\"; otherwise leave stage = 1 and waitTicksLeft untouched and return \"step1\". In stage 1 the parameter phase2Finished is ignored completely.",
+   "stage 2: if waitTicksLeft is greater than 0, subtract 1 from waitTicksLeft and return \"wait\"; otherwise (waitTicksLeft is 0) set stage = 3 and return \"step2\". In stage 2 both parameters are ignored completely.",
+   "stage 3: if phase2Finished is true, set stage = 4 and waitTicksLeft = 50 and return \"wait\"; otherwise leave stage = 3 and waitTicksLeft untouched and return \"step2\". In stage 3 the parameter phase1Finished is ignored completely.",
+   "stage 4: if waitTicksLeft is greater than 0, subtract 1 from waitTicksLeft and return \"wait\"; otherwise (waitTicksLeft is 0) set stage = 5 and return \"close\". In stage 4 both parameters are ignored completely.",
+   "stage 5: return \"none\" and change nothing - stage stays 5 forever, so \"close\" is returned exactly once in a run and every later call returns \"none\".",
+   "The tick on which a phase is reported finished is the first tick of that phase's wait: it returns \"wait\" and is counted as one of the 50 wait ticks (so the wait is 50 \"wait\" returns, not 49 and not 51).",
+   "The whole run, in order, is: one \"step1\" per tick while phase1Finished is false (60 of them in the acceptance run), then 50 \"wait\", then one \"step2\" per tick while phase2Finished is false, then 50 \"wait\", then one \"close\", then \"none\" for every further call.",
+   "The class never skips a stage and never goes backwards: stage only moves 1 -> 2 -> 3 -> 4 -> 5, one step at a time, and each transition happens on exactly one call."
+  ],
+  "edge_cases": [
+   "The very first call ever, Next(false, false), returns \"step1\" and leaves stage = 1 and waitTicksLeft = 0.",
+   "The very first call ever, Next(false, true), returns \"step1\", because phase2Finished is ignored in stage 1.",
+   "The very first call ever, Next(true, false), returns \"wait\" and sets stage = 2 with waitTicksLeft = 50, so the run has no \"step1\" at all.",
+   "The very first call ever, Next(true, true), returns \"wait\" and sets stage = 2 with waitTicksLeft = 50.",
+   "After 60 \"step1\" calls, the 61st call Next(true, false) returns \"wait\" (the first of the 50 waits) and leaves waitTicksLeft = 49.",
+   "The 110th call of the run, Next(false, false), returns \"wait\" and leaves waitTicksLeft = 0, having returned \"wait\" exactly 50 times (calls 61 to 110).",
+   "The 111th call of the run, Next(false, false), returns \"step2\" and sets stage = 3, because waitTicksLeft is 0.",
+   "In stage 3, Next(false, false) returns \"step2\" on every call until phase2Finished becomes true.",
+   "In stage 3, the first call Next(true, false) returns \"wait\" and sets stage = 4 with waitTicksLeft = 50, so that phase has no \"step2\" at all.",
+   "In stage 4, the 51st call after entering stage 4 returns \"close\" and sets stage = 5, after exactly 50 \"wait\" returns.",
+   "Any call after \"close\", for example Next(true, true), returns \"none\" and changes nothing.",
+   "In stage 2 or stage 4 the parameters are ignored, so Next(true, true) there returns \"wait\" (with waitTicksLeft decreased by 1) or \"close\" exactly as the wait count decides.",
+   "A call with both parameters true while still in stage 1, Next(true, true), returns \"wait\" and starts the phase-1 wait, ignoring phase2Finished."
+  ]
+ },
+ "code": "namespace LowLetters\n{\n    public class RunOrder\n    {\n        private int stage;\n        private int waitTicksLeft;\n\n        public RunOrder()\n        {\n            stage = 1;\n            waitTicksLeft = 0;\n        }\n\n        public string Next(bool phase1Finished, bool phase2Finished)\n        {\n            if (stage == 1)\n            {\n                if (phase1Finished)\n                {\n                    stage = 2;\n                    waitTicksLeft = 50;\n                }\n                else\n                {\n                    return \"step1\";\n                }\n            }\n\n            if (stage == 2)\n            {\n                if (waitTicksLeft > 0)\n                {\n                    waitTicksLeft = waitTicksLeft - 1;\n                    return \"wait\";\n                }\n\n                stage = 3;\n                return \"step2\";\n            }\n\n            if (stage == 3)\n            {\n                if (phase2Finished)\n                {\n                    stage = 4;\n                    waitTicksLeft = 50;\n                }\n                else\n                {\n                    return \"step2\";\n                }\n            }\n\n            if (stage == 4)\n            {\n                if (waitTicksLeft > 0)\n                {\n                    waitTicksLeft = waitTicksLeft - 1;\n                    return \"wait\";\n                }\n\n                stage = 5;\n                return \"close\";\n            }\n\n            return \"none\";\n        }\n    }\n}\n",
+ "seconds": 358
+}

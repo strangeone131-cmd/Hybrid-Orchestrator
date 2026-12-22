@@ -1,0 +1,47 @@
+== MainWindow: qwen order; order ok, code qwen order 1 ok
+== BoxSize: qwen order; order ok, code qwen order 1 ok
+== LetterDrawer: qwen order; order ok, code qwen order 1 ok
+== RunClock: qwen order; order ok, code qwen order 1 ok
+== RunOrder: qwen order; order ok, code qwen order 1 ok
+== Phase1Step: qwen order; order ok, code qwen order 1 ok
+== Phase1Guard: qwen order; order ok, code qwen order 1 ok
+== StartPositions: qwen order; order ok, code qwen order 1 ok
+== TargetMaker: qwen order; order ok, code qwen order 1 ok
+== StepCandidateMaker: qwen order; order ok, code qwen order 1 ok
+== SafePlace: qwen order; order ok, code qwen order 1 ok
+== StepOptions: qwen order; order ok, code qwen order 1 ok
+== WayPlanner: qwen order; order ok, code qwen order 1 ok
+== Phase2Run: qwen order; order ok, code qwen order 1 FAIL, code qwen order 2 ok
+      code qwen order 1 | 37 box sizes, slowest 58 ticks, most detour steps of one letter 19 / FAIL Phase2Run (8 checks) /   - w=52, h=60, tick 38: C4.4 broken: A has the first right of way but left its straight way 1 times /   - w=20, h=20, tick 33: C4.4 broken: A has the first right of way but left its straight way 1 times /   - w=20, h=56, tick 36: C4.4 broke
+== Phase2Finish: qwen order; order ok, code qwen order 1 ok
+== WayFinder: claude code; order ok, code qwen order 1 FAIL, code qwen order 2 FAIL, code qwen order 3 FAIL, code claude order 1 FAIL, code claude order 2 FAIL, code claude order 3 FAIL
+      code qwen order 1 | FAIL WayFinder (5 checks) /   - Find((200, 400) to (600, 400), 1 earlier ways, w=60, h=60): the way [] is not a list of pairs x, y /   - Find((200, 400) to (600, 400), 1 earlier ways, w=60, h=80): the way [] is not a list of pairs x, y /   - Find((400, 300) to (400, 400), 1 earlier ways, w=52, h=60): the way [] is not a list of pairs 
+      code qwen order 2 | the check ran out of time (120 s)
+      code qwen order 3 | Stack overflow. / Repeat 6871 times: / -------------------------------- /    at LowLetters.WayFinder.MergeSort(Int32[], Int32[], Int32[], Int32[], Int32[], Int32[], Int32 ByRef, Int32 ByRef) / -------------------------------- /    at LowLetters.WayFinder.SortLevel(System.Collections.Generic.List`1<Int32>, System.Collections.Generic.List`1
+      code claude order 1 | WayFinder.cs uses something not allowed here: System.Diagnostics
+      code claude order 2 | WayFinder.cs uses something not allowed here: Environment.
+      code claude order 3 | the build failed: / WayFinder.cs(115,30): error CS0136: A local or parameter named 'key' cannot be declared in this scope because that name is used in an enclosing local scope to define a local or parameter
+== Program: claude order; order ok, code qwen order 1 FAIL, code qwen order 2 FAIL, code qwen order 3 FAIL, code claude order 1 ok
+      code qwen order 1 | box 52x60, 97 steps, 1 seen; phase 1 done -1.0 s, phase 2 from -1.0 to -1.0 s, closed 15.1 s / FAIL Program (178 checks) /   - last step of the design that was shown: expected 97, got 0 /   - phase 1 took -1.0 s, about 6 expected /   - the first wait took 0.0 s, 5 expected /   - the last wait took 16.1 s, 5 expected
+      code qwen order 2 | box 52x60, 97 steps, 38 seen; phase 1 done 5.6 s, phase 2 from 5.6 to 9.5 s, closed 15.1 s / FAIL Program (666 checks) /   - the first wait took 0.0 s, 5 expected
+      code qwen order 3 | box 52x60, 97 steps, 38 seen; phase 1 done 5.6 s, phase 2 from 5.6 to 9.6 s, closed 15.1 s / FAIL Program (976 checks) /   - the first wait took 0.0 s, 5 expected
+TOTAL Counter({'qwen order': 15, 'claude code': 1, 'claude order': 1})
+WHOLE PROGRAM PASS PASS MainWindow (4 checks)
+PASS BoxSize (6 checks)
+PASS LetterDrawer (22 checks)
+PASS RunClock (4 checks)
+PASS RunOrder (2 checks)
+PASS Phase1Step (191 checks)
+PASS Phase1Guard (366 checks)
+PASS StartPositions (1 checks)
+PASS TargetMaker (2821 checks)
+PASS StepCandidateMaker (209 checks)
+PASS SafePlace (616 checks)
+PASS StepOptions (214 checks)
+PASS WayFinder (38 checks)
+PASS WayPlanner (40 checks)
+37 box sizes, slowest 59 ticks, most detour steps of one letter 20
+PASS Phase2Run (37 checks)
+PASS Phase2Finish (54 checks)
+box 56x106, 100 steps, 101 seen; phase 1 done 6.6 s, phase 2 from 12.2 to 16.5 s, closed 22.1 s
+PASS Program (1418 checks)

@@ -1,0 +1,45 @@
+{
+ "name": "WayPlanner",
+ "steps": [
+  {
+   "step": "order",
+   "ok": true,
+   "seconds": 111.1
+  },
+  {
+   "step": "code qwen order 1",
+   "ok": true,
+   "seconds": 10.09,
+   "why": "PASS WayPlanner (40 checks)",
+   "code": "namespace LowLetters\n{\n    public class WayPlanner\n    {\n        public int[][] Plan(int[] starts, int[] targets, int w, int h)\n        {\n            if (starts == null || starts.Length != 8)\n            {\n                throw new ArgumentException(\"starts must have 8 numbers\");\n            }\n\n            if (targets == null || targets.Length != 8)\n            {\n                throw new ArgumentException(\"targets must have 8 numbers\");\n            }\n\n            string[] names = { \"A\", \"B\", \"C\", \"D\" };\n            int[][] planned = new int[0][];\n            int[][] ways = new int[4][];\n\n            for (int i = 0; i < 4; i++)\n            {\n                int[] way = new WayFinder().Find(\n                    starts[2 * i],\n                    starts[2 * i + 1],\n                    targets[2 * i],\n                    targets[2 * i + 1],\n                    planned,\n                    w,\n                    h);\n\n                if (way == null || way.Length == 0)\n                {\n                    throw new InvalidOperationException(\"no way for letter \" + names[i]);\n                }\n\n                ways[i] = way;\n\n                int[][] next = new int[planned.Length + 1][];\n                for (int k = 0; k < planned.Length; k++)\n                {\n                    next[k] = planned[k];\n                }\n                next[planned.Length] = way;\n                planned = next;\n            }\n\n            return ways;\n        }\n    }\n}\n"
+  }
+ ],
+ "by": "qwen order",
+ "order": {
+  "rules": [
+   "R1. The class is `public class WayPlanner` in namespace `LowLetters`. It has exactly one public member: `public int[][] Plan(int[] starts, int[] targets, int w, int h)`. It has no fields, no properties, no constructors, no static members and no other members of any kind.",
+   "R2. Nothing is remembered between calls. Every call starts from an empty list of ways and plans all four letters from scratch; the only state is the local list built inside one call. Two calls with the same four arguments must return arrays that are equal element by element (no random numbers, no clock, no window, no reading of any file).",
+   "R3. `starts` is one int[8]: index 0 = A's x, 1 = A's y, 2 = B's x, 3 = B's y, 4 = C's x, 5 = C's y, 6 = D's x, 7 = D's y. These are the centres of the four boxes where phase 1 left them (C4.1): A (700,100), B (700,700), C (100,700), D (100,100).",
+   "R4. `targets` is one int[8] in the same order A x, A y, B x, B y, C x, C y, D x, D y: the centres of the block around (400,400) (C4.3), A (395 - w/2, 395 - h/2), B (405 + w/2, 395 - h/2), C (405 + w/2, 405 + h/2), D (395 - w/2, 405 + h/2). Plan never computes these numbers; it takes them exactly as given and passes them through unchanged.",
+   "R5. `w` and `h` are the one common box size in pixels (S.4), even numbers. Plan does not check them and does not change them; it passes both to every WayFinder call unchanged.",
+   "R6. A way is an int[] holding one place per tick as pairs x, y: numbers 0 and 1 are the place at tick 0 (the start), numbers 2t and 2t+1 are the place after tick t; after its last place the letter stays there for ever. Plan treats a way as an opaque int[] of pairs: it never reads, checks, shortens, pads or reorders the numbers inside a way.",
+   "R7. Plan does the four planning calls in the letter order A, B, C, D (C4.6, N1). For letter i (i = 0 for A, 1 for B, 2 for C, 3 for D) it calls `new WayFinder().Find(starts[2*i], starts[2*i+1], targets[2*i], targets[2*i+1], planned, w, h)`, where `planned` is the int[][] holding exactly the ways planned before this letter, in the order A, B, C: an empty int[0][] for A, one way for B, two ways for C, three ways for D. A new WayFinder instance is created for each of the four calls, so no state can carry from one letter to the next.",
+   "R8. The result of each Find call is appended to `planned` immediately, so the next letter is planned past the way of the letter before it (N1, N2). The four ways are returned in the order A, B, C, D as an int[4][] whose element i is letter i's way.",
+   "R9. The arrays returned are the very arrays Find returned: Plan makes no copies and changes nothing in them. The returned int[4][] always has exactly 4 elements, and each element is a non-empty int[] whose first pair is that letter's start and whose last pair is that letter's target.",
+   "R10. If any Find call returns an empty array (no way within 1000 ticks), Plan throws InvalidOperationException with the message \"no way for letter \" followed by the letter's name (A, B, C or D) and stops at once: it makes no further Find calls and returns nothing.",
+   "R11. If `starts` or `targets` is null, or either has a length other than 8, Plan throws ArgumentException with the message \"starts must have 8 numbers\" or \"targets must have 8 numbers\" and plans nothing. Plan checks nothing else: it does not check w and h, and it does not check that the starts or the targets satisfy any rule.",
+   "R12. Plan uses no System.Windows.Forms, no drawing, no timers and no threads; the whole planning runs as pure logic without a window."
+  ],
+  "edge_cases": [
+   "starts = null, targets = {375,375,425,375,425,425,375,425}, w = 40, h = 40: Plan throws ArgumentException with the message \"starts must have 8 numbers\" and plans nothing.",
+   "starts = {700,100,700,700,100,700,100,100}, targets = {375,375,425,375,425,425,375,425,400}, w = 40, h = 40: Plan throws ArgumentException with the message \"targets must have 8 numbers\" and plans nothing.",
+   "starts = {700,100,700,700,100,700,100,100}, targets = {375,375,425,375,425,425,375,425}, w = 40, h = 40: Plan returns an int[4][] whose way 0 begins with 700,100 and ends with 375,375, whose way 1 begins with 700,700 and ends with 425,375, whose way 2 begins with 100,700 and ends with 425,425, and whose way 3 begins with 100,100 and ends with 375,425.",
+   "starts = {700,100,700,700,100,700,100,100}, targets = {385,295,415,295,415,505,385,505}, w = 20, h = 200: Plan returns four ways whose first and last pairs are (700,100)-(385,295), (700,700)-(415,295), (100,700)-(415,505) and (100,100)-(385,505).",
+   "starts = {375,375,425,375,425,425,375,425}, targets = {375,375,425,375,425,425,375,425}, w = 40, h = 40: Plan returns four ways, each of which begins and ends with its own letter's pair, so every way is the single place its letter already stands on.",
+   "Plan called twice with starts = {700,100,700,700,100,700,100,100}, targets = {375,375,425,375,425,425,375,425}, w = 60, h = 40: both calls return arrays that are equal element by element, because nothing is remembered between calls.",
+   "starts = {700,100,700,700,100,700,100,100}, targets = {375,375,425,375,425,425,375,425}, w = 40, h = 40, and WayFinder.Find returns an empty array for letter C: Plan throws InvalidOperationException with the message \"no way for letter C\" and returns nothing."
+  ]
+ },
+ "code": "namespace LowLetters\n{\n    public class WayPlanner\n    {\n        public int[][] Plan(int[] starts, int[] targets, int w, int h)\n        {\n            if (starts == null || starts.Length != 8)\n            {\n                throw new ArgumentException(\"starts must have 8 numbers\");\n            }\n\n            if (targets == null || targets.Length != 8)\n            {\n                throw new ArgumentException(\"targets must have 8 numbers\");\n            }\n\n            string[] names = { \"A\", \"B\", \"C\", \"D\" };\n            int[][] planned = new int[0][];\n            int[][] ways = new int[4][];\n\n            for (int i = 0; i < 4; i++)\n            {\n                int[] way = new WayFinder().Find(\n                    starts[2 * i],\n                    starts[2 * i + 1],\n                    targets[2 * i],\n                    targets[2 * i + 1],\n                    planned,\n                    w,\n                    h);\n\n                if (way == null || way.Length == 0)\n                {\n                    throw new InvalidOperationException(\"no way for letter \" + names[i]);\n                }\n\n                ways[i] = way;\n\n                int[][] next = new int[planned.Length + 1][];\n                for (int k = 0; k < planned.Length; k++)\n                {\n                    next[k] = planned[k];\n                }\n                next[planned.Length] = way;\n                planned = next;\n            }\n\n            return ways;\n        }\n    }\n}\n",
+ "seconds": 486
+}

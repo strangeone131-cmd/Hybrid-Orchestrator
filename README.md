@@ -1,130 +1,124 @@
-# Hybrid Orchestrator - a controlled multi-agent coding pipeline
+# Hybrid Orchestrator
 
-A learning project: a small, serial "orchestrator" that turns a plain-language design document into a working,
-tested C# program, using a cloud planner, a local coding model and a human who approves each stage.
-It was built to learn how AI can be used safely in a controlled (bank-style) environment: every step is
-checked, logged and approved, and nothing happens in parallel.
+**How much of a program can a small AI build on a home computer?** This project set out to have a small local AI model
+plan and write a whole program by itself, under strict control. It couldn't do the whole job. With a project lead and a
+large AI doing the planning, it wrote all the code of a working Windows program.
 
-## The four parties
+<img src="showcase/low_letters/images/letters.svg" alt="Replay of the finished program: four letters move round the window, then diagonally into the centre without touching" width="320">
 
-| Party | Role |
+*A replay of the finished program's own movements, with the two 5-second waits shortened.*
+
+## In short
+
+| | |
 |---|---|
-| The user | writes the design document, approves the outline, starts every run, approves every file change |
-| Planner (cloud: Google Gemini; or a local model) | turns the design document into an outline, a timeline and one WORK ORDER per class; reviews the work orders |
-| Conductor (Windows laptop, this code) | the control centre: stores the plan in SQLite, sends one try at a time, counts tries, builds and tests on Windows, runs the finished program and checks its output and timing |
-| Worker (Linux machine with a GPU, "Pinky") | a small web service plus a local model in Ollama: writes the code for one work order, builds it and runs its unit tests, and reports back |
+| **The question** | Can a small AI model on one 12 GB graphics card run a software project from design to working code? |
+| **The answer** | Not on its own. It writes small, clearly described parts well. It could not reliably plan the program or solve its hardest puzzle. |
+| **The result** | A working program in 17 parts. All 17 run on the small model's code; 14 were right on the first try. |
+| **The hardest puzzle** | Asked to design the letters' way round each other in one piece, the small model succeeded in 1 of 46 attempts. |
+| **The proof** | All 8,281 allowed letter sizes were checked: no two letters ever touch, and all four arrive. |
+| **Project lead's role** | Wrote the design, answered the open questions, approved the plan and every file change, caught a fault that the tests had missed, and decided when to stop. |
 
-## How a run works
+## Who did what
 
-1. `ingest.py` - design document -> outline + timeline (the user approves it) -> one work order per class ->
-   automatic review -> steps in the database.
-2. `run_engine.py` - for each step: the worker writes the class, it is built and tested (xUnit) on the worker,
-   then again on Windows. Retry rule: 3 tries per round, 3 rounds; between rounds the planner gives advice in
-   words only (no code). Failures caused by the machinery (network, worker busy) are never counted as tries.
-3. The finished program runs once on Windows (after the user presses Enter); console lines and window
-   contents are checked against the timeline.
+Three parties: the **project lead** (a person), **Claude** (a large cloud AI) and **Pinky** (the small local model, Qwen4,
+on a home Linux machine).
 
-## Controls
+| Step | Done by |
+|---|---|
+| The design | Project lead |
+| The plan | Project lead and Claude |
+| The hardest puzzle | Project lead and Claude |
+| Splitting it into parts | 12 by Pinky, 5 by Claude |
+| Connections and tests | Claude |
+| Instructions for each part | 15 by Pinky, 2 by Claude |
+| The code | All by Pinky |
 
-- **Code and data are separate.** This repository holds code only. Database, logs, projects, backups and
-  private settings live in a `data` folder beside it, which git never sees; the conductor refuses to run if
-  its data folder is inside the code folder.
-- **Private settings stay private.** Network addresses are read from `data/private_settings.json`
-  (`{"pinky_hosts": ["<LAN address>", "<fallback address>"]}`), never written in the code. The API key is read
-  from the environment variable `GEMINI_API_KEY`.
-- **Models are a selection, not code.** Which model does which job (coder, planners, reviewer, advisor) and with
-  which settings (context window, reply size, thinking, temperature) is a list of named *model profiles* in
-  `data/model_profiles.json` (checked by `model_profiles.py`). A run can pick another profile with
-  `--use ROLE=PROFILE`. Before a run a *model-switch step* makes the worker's Ollama hold exactly one model: it
-  unloads any other, loads the chosen one, times the load and stops if two are loaded. The worker accepts only
-  models on its own approved list, and every try records the profile it used.
-- **A second engine, on trial.** Beside Ollama, the worker machine can run llama.cpp's own server in router mode
-  (one model loaded at a time), mainly for a *thinking cap*: a model may think, but only up to a set number of
-  tokens. llama.cpp *models* (the `"models"` part of the profile list) hold what is fixed at load time - the model
-  file, the window, the load settings and the model's measured GPU memory; llama.cpp profiles
-  (`"provider": "llamacpp"`) name a model and hold only what is sent with each request (thinking and its cap,
-  sampling, answer size), so several profiles share one load. The server's preset file is made from the models
-  (`python model_profiles.py --llama-presets`). For now only the checker trial
-  (`checker_trial.py --checker <llama.cpp profile>`) uses them; before its first call `llamacpp_client.py` asks the
-  worker for the GPU's memory (`nvidia-smi`) and the preset file's hash, checks that Ollama holds no model and the GPU
-  is empty, loads the one preset and checks that the model landed on the GPU (at least 80 % of its own measured
-  figure). A failed check stops the run and leaves a flag file that every later run shows in red until it is cleared.
-- **Level tests, frozen before any run.** `chapter_trial.py` runs the first level test (design document -> chapters):
-  a writer model groups the design document's numbered rules into chapters, or asks questions and stops. The test is
-  data, frozen beforehand (`data/level_tests/`): the design document is pinned by its SHA-256, and the reference
-  chapters and the answer key are never sent to the model. Code checks every reply (only real rule numbers, every
-  rule placed, exactly one of questions or chapters); a human-level judge scores what code cannot. Questions are
-  answered from the frozen answer key through a reviewed answers file, and `--continue` runs the next round.
-  `branch_trial.py` runs the level 2 test (one chapter -> branches): the level 1 design document is written once by
-  a strong model with the author's answers, approved and frozen; a writer model then splits ONE chapter at a time into
-  branches (job, covered requirement numbers, uses / provides, acceptance checks, leaf or split). Code removes the
-  source tags, checks the form, coverage of every requirement, the links between chapters and between sibling
-  branches; the rest is judged against frozen criteria. `branch_repair_trial.py` runs the same test the way the
-  planner works: a reply refused by the code checks goes back to the writer with the problems named, up to a cap,
-  and the first-try and final results are both kept.
-- **Change requests.** Every file change is requested, approved per file and recorded.
-- **Append-only change log.** `change_log_service.py` stores every change in a SQLite log that refuses UPDATE
-  and DELETE, with a SHA-256 fingerprint chain that `verify` checks.
-- **Self-checks.** Each part has a check script that runs in temporary folders with stand-ins for the
-  worker and the planner (no network, no key needed).
+![Project tree: who did the design, the plan, each part, its instructions and its code](showcase/low_letters/images/tree.svg)
 
-## Layout
+<details>
+<summary>All 17 parts as a table</summary>
 
-```
-code/      this repository (conductor, checks, change log service)
-data/      not in the repository: conductor_control.db, logs/, DD/ (design documents), projects/,
-           backups/, private_settings.json, model_profiles.json
-```
+| Part | What it does | Defined by | Instructions by | Code by | Code tries |
+|---|---|---|---|---|---|
+| Window | Opens the black 800 x 800 window | Pinky | Pinky | Pinky | 1 |
+| Letter size | Measures the letters, so nothing is guessed | Pinky | Pinky | Pinky | 1 |
+| Letter drawing | Draws the four letters without leaving a trail | Pinky | Pinky | Pinky | 1 |
+| Clock | Ticks ten times a second | Pinky | Pinky | Pinky | 1 |
+| Order of the run | Decides when to move, wait and close | Pinky | Pinky | Pinky | 1 |
+| Start of program | Connects all the parts and runs them | Claude | Claude | Pinky | 4 |
+| Phase 1 step | Moves each letter one step clockwise | Pinky | Pinky | Pinky | 1 |
+| Phase 1 check | Checks that no letters touch or leave the window | Pinky | Pinky | Pinky | 1 |
+| Starting places | Gives the places where phase 2 begins | Pinky | Pinky | Pinky | 1 |
+| Target places | Works out each letter's spot in the centre | Pinky | Pinky | Pinky | 1 |
+| Wanted step | Gives the step a letter would like to take | Pinky | Pinky | Pinky | 1 |
+| Is a place free | Checks a place against the other letters | Claude | Pinky | Pinky | 1 |
+| Allowed steps | Lists every step a letter may take | Claude | Pinky | Pinky | 1 |
+| Best way finder | Finds the shortest safe way to the centre | Claude | Claude | Pinky | 8 |
+| Plan for all four | Plans the four letters one after another | Claude | Pinky | Pinky | 1 |
+| Phase 2 step | Moves all four letters along their ways | Pinky | Pinky | Pinky | 2 |
+| Phase 2 end | Says when all four have arrived | Pinky | Pinky | Pinky | 1 |
 
-The worker's own code (Linux side) will be added to this repository later.
+Three of Pinky's phase 2 parts (starting places, phase 2 step, phase 2 end) were reworded by Claude after the route was
+corrected.
 
-## Requirements
+</details>
 
-- Windows 10/11 with Python 3 (tested on 3.14) and the .NET 8 SDK
-- `google-genai` (Python package) for the Gemini planner; everything else is the standard library
-- A Linux machine with an NVIDIA GPU, Ollama and the worker service, reachable on the local network
+## What went wrong, and what was done about it
 
-## Running the checks
+- **Every test passed, and it was still wrong.** Claude's first route sent the letters back to their old corners before
+  moving in. Its tests agreed, because they checked Claude's own plan. The project lead watched the program run and saw it
+  was not what the design asked for. The route was redone (40 steps, down from 87) and the tests now check the design.
+- **The start of the program failed three times** from the small model's own instructions; twice it skipped a 5-second
+  wait. With Claude's instructions it was right on the first try.
+- **The best way finder took eight tries.** Two of them were first refused by a safety filter that was too strict. That was
+  unfair, so the filter was corrected and both were tested properly (they still failed, on a naming mistake). The rule for
+  the route was then made clearer, and the small model got it right on its second try after that.
 
-From the code folder (none of them need the worker or the planner):
+## What this does and does not show
+
+- The two results above are not equal tests. For the 17 parts, the method, the connections and the tests had already been
+  worked out for the small model. That preparation is the work it still needs someone else to do.
+- This is one small program and one run. It shows where the limits were here, not a general score.
+- The final 17 parts were made with this project's trial scripts, not with one unbroken run of the main engine.
+- The project stops here on purpose: once the limits were clear, the medium and hard test projects were not started.
+
+## Run the program
+
+You need Windows 10 or 11 and the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0). From the main folder:
 
 ```
-python check_milestone1.py
-python check_milestone4.py
-python check_milestone5.py
-python check_milestone6.py
-python check_milestone7.py
-python check_milestone8.py
-python check_milestone9.py
-python check_work_order.py
-python check_local_planner.py
-python check_model_profiles.py
-python check_tree_groundwork.py
-python check_tree_two_level.py
-python check_checker_trial.py
-python check_llamacpp.py
-python check_chapter_trial.py
-python check_branch_trial.py
-python check_branch_repair_trial.py
-python check_change_log.py
-python work_order.py
+dotnet run --project showcase/low_letters/program
 ```
 
-Each ends with `ALL n CHECKS PASSED` (work_order.py: `n passed, 0 failed`).
+It opens a window, runs for about 22 seconds and closes by itself. To repeat the checks (Python 3 is also needed):
 
-## Status
+```
+cd showcase/low_letters/tests
+python tf.py SafePlace,StepOptions,WayFinder,WayPlanner,Phase2Run,Phase2Finish - quick
+python tf.py Phase2Run every all_sizes
+```
 
-A working proof of concept: small Windows programs (console and WinForms) are planned, written, tested and
-run end to end, with the coder running locally (Qwen 3.6 in Ollama). Next: multi-level outlines, model
-profiles chosen by the conductor, and moving the planner from the cloud to the local machine.
+The second check tries all 8,281 letter sizes.
 
-## Name history
+## Where to look
 
-Until 2026-12-03 this project was called the "Hybrid Harness". It was renamed "Hybrid Orchestrator" because
-the project grew past what "harness" usually means (a test harness, or a wrapper around one model). It now
-coordinates several parties (a planner model, a local coder model, automatic checks and a human approver)
-through approved steps, which is the work of an orchestrator. The conductor keeps its name as the
-orchestrator's role. Older changelog entries and records keep the old name as it was used at the time.
+| To see | Open |
+|---|---|
+| The one-page demo | [showcase/low_letters/demo.html](showcase/low_letters/demo.html) (download it and open it in a browser; GitHub shows only its code) |
+| The original design, as the project lead wrote it | [showcase/low_letters/design.md](showcase/low_letters/design.md) |
+| The approved plan | [showcase/low_letters/plan.md](showcase/low_letters/plan.md) |
+| The finished program | [showcase/low_letters/program](showcase/low_letters/program) |
+| The tests | [showcase/low_letters/tests](showcase/low_letters/tests) (`ref` holds Claude's own version, used only to test the tests) |
+| Every instruction, answer and failure of the final run | [showcase/low_letters/records](showcase/low_letters/records) |
+| How the orchestrator itself works, and its controls | [docs/how_the_orchestrator_works.md](docs/how_the_orchestrator_works.md) |
+
+## How the work was controlled
+
+- Every file change was requested, approved by the project lead, backed up and logged: 180 numbered changes so far.
+- The log refuses edits and deletions, and a chain of fingerprints shows any tampering.
+- Generated code is checked for forbidden actions, then built and tested, before it is accepted.
+- Private data (network addresses, keys, logs) stays outside this repository. The records shown here are cleaned copies.
 
 ## License
 

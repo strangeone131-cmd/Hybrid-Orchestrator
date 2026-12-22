@@ -1,0 +1,54 @@
+{
+ "name": "SafePlace",
+ "steps": [
+  {
+   "step": "order",
+   "ok": true,
+   "seconds": 108.54
+  },
+  {
+   "step": "code qwen order 1",
+   "ok": true,
+   "seconds": 14.42,
+   "why": "PASS SafePlace (616 checks)",
+   "code": "namespace LowLetters\n{\n    /// <summary>\n    /// Says whether one letter may stand at a place at a given tick.\n    /// The class keeps nothing between calls: no instance fields, no static fields,\n    /// no cache, no counters, and it never changes the ways it is given.\n    /// </summary>\n    public class SafePlace\n    {\n        /// <summary>\n        /// True when the letter at (x, y) at this tick is inside the window (S.9)\n        /// and touches no earlier way at the same tick (S.8).\n        /// </summary>\n        public bool Safe(int x, int y, int tick, int[][] ways, int w, int h)\n        {\n            // Step 1: inside the window (S.9).\n            int halfW = w / 2;\n            int halfH = h / 2;\n\n            if (x < halfW || x > 800 - halfW || y < halfH || y > 800 - halfH)\n            {\n                return false;\n            }\n\n            // Step 2: no touching (S.8), testing every way in the order given.\n            if (ways == null)\n            {\n                return true;\n            }\n\n            for (int i = 0; i < ways.Length; i++)\n            {\n                int[] way = ways[i];\n\n                if (way == null || way.Length == 0)\n                {\n                    continue;\n                }\n\n                int n = way.Length / 2;\n\n                if (n == 0)\n                {\n                    continue;\n                }\n\n                int k = tick;\n\n                if (k < 0)\n                {\n                    k = 0;\n                }\n\n                int ox;\n                int oy;\n\n                if (k < n)\n                {\n                    ox = way[2 * k];\n                    oy = way[2 * k + 1];\n                }\n                else\n                {\n                    ox = way[2 * (n - 1)];\n                    oy = way[2 * (n - 1) + 1];\n                }\n\n                long dx = Math.Abs((long)x - (long)ox);\n                long dy = Math.Abs((long)y - (long)oy);\n\n                if (dx <= w && dy <= h)\n                {\n                    return false;\n                }\n            }\n\n            return true;\n        }\n    }\n}\n"
+  }
+ ],
+ "by": "qwen order",
+ "order": {
+  "rules": [
+   "R0 - The class keeps NOTHING between calls: it has no instance fields and no static fields, no cache, no counters, no memory of which letter is being planned, and it never changes the array ways or any array inside ways; every answer comes only from the seven arguments, so the same arguments always give the same answer (N4), and calls may be made in any order.",
+   "R1 - Safe(int x, int y, int tick, int[][] ways, int w, int h) answers in two steps: first the inside-the-window test (S.9) for the one letter at (x,y), then the no-touching test (S.8) of that place against every way in ways at the same tick; it returns false as soon as one test fails, and true only when all tests pass.",
+   "R2 - Step 1, inside the window (S.9): compute halfW = w / 2 and halfH = h / 2 with integer division (w and h are even, so these are exact); if x < halfW or x > 800 - halfW or y < halfH or y > 800 - halfH, return false; otherwise go to step 2. 800 is the width and the height of the drawing area (S.3, S.9); the four bounds are inclusive, so x = halfW, x = 800 - halfW, y = halfH and y = 800 - halfH are all allowed.",
+   "R3 - Step 2, no touching (S.8): take the ways in the order they are given (zero to three of them) and test each one in turn; a way that is null, or whose length is 0, is skipped as if no letter were planned there.",
+   "R4 - For one way: let n = way.Length / 2 (integer division, so a way of odd length has its last lone number ignored) = the number of places in the way; let k = tick, and if tick < 0 treat k as 0; the letter's centre at this tick is ox = way[2*k], oy = way[2*k+1] when k < n, and ox = way[2*(n-1)], oy = way[2*(n-1)+1] when k >= n (a letter that has used up its way stays on its last place for ever).",
+   "R5 - For that letter compute dx = |x - ox| and dy = |y - oy| (take the absolute values as long, so nothing can overflow); the two boxes are apart only when dx > w OR dy > h (S.8: more than w across, or more than h down/up); if dx <= w AND dy <= h the boxes touch or overlap and Safe returns false at once, otherwise this way passes and the next way is tested.",
+   "R6 - When every way in ways has passed, Safe returns true.",
+   "R7 - Safe checks nothing else: it does not check S.6 (step size of 0 or 10 per axis), it does not check any target, it does not compare (x,y) with itself or with any other candidate place, it does not look ahead to later ticks, and it reads nothing outside its seven arguments; the horizontal gap always uses w and the vertical gap always uses h, exactly as S.8 says."
+  ],
+  "edge_cases": [
+   "Safe(400, 400, 0, new int[0][], 40, 40) returns true, because there is no earlier way and (400,400) is inside the window.",
+   "Safe(19, 400, 0, new int[0][], 40, 40) returns false, because 19 < w/2 = 20 (S.9).",
+   "Safe(20, 780, 0, new int[0][], 40, 40) returns true, because x = 20 = w/2 and y = 780 = 800 - h/2 are exactly on the allowed bounds.",
+   "Safe(781, 400, 0, new int[0][], 40, 40) returns false, because 781 > 800 - w/2 = 780.",
+   "Safe(400, 400, 0, new int[0][], 200, 200) returns true, because the bounds are 100 <= x <= 700 and 100 <= y <= 700.",
+   "Safe(99, 400, 0, new int[0][], 200, 200) returns false, because 99 < w/2 = 100.",
+   "Safe(10, 100, 0, new int[0][], 20, 200) returns true, because w/2 = 10 and h/2 = 100 put (10,100) exactly on the bounds.",
+   "Safe(400, 400, 0, new int[][]{ new int[]{700,100, 700,100} }, 40, 40) returns false, because the earlier letter stands at (700,100) at tick 0 and dx = 300 > 40 makes it apart - wait, no: dx = 300 > w = 40, so it returns true; use Safe(700, 100, 0, new int[][]{ new int[]{700,100, 700,100} }, 40, 40), which returns false because dx = 0 and dy = 0 (the two boxes would be on the same place).",
+   "Safe(740, 100, 0, new int[][]{ new int[]{700,100, 700,100} }, 40, 40) returns false, because dx = 40 is not MORE than w = 40 and dy = 0 is not more than h = 40, so the boxes touch.",
+   "Safe(741, 100, 0, new int[][]{ new int[]{700,100, 700,100} }, 40, 40) returns true, because dx = 41 > w = 40.",
+   "Safe(700, 140, 0, new int[][]{ new int[]{700,100, 700,100} }, 40, 40) returns false, because dx = 0 and dy = 40 is not more than h = 40.",
+   "Safe(700, 141, 0, new int[][]{ new int[]{700,100, 700,100} }, 40, 40) returns true, because dy = 41 > h = 40.",
+   "Safe(700, 100, 5, new int[][]{ new int[]{700,100} }, 40, 40) returns false, because the way holds one place (n = 1), tick 5 >= 1, so the letter stays at (700,100) for ever and stands exactly on the tested place.",
+   "Safe(100, 100, 5, new int[][]{ new int[]{700,100} }, 40, 40) returns true, because the letter stays at (700,100) and dx = 600 > w = 40.",
+   "Safe(400, 400, 0, new int[][]{ new int[]{700,100, 700,100}, new int[]{100,100, 100,100} }, 40, 40) returns true, because dx = 300 > 40 against the first way and dx = 300 > 40 against the second.",
+   "Safe(400, 400, 0, new int[][]{ new int[]{700,100, 700,100}, new int[]{400,400, 400,400} }, 40, 40) returns false, because the second way stands exactly on (400,400) at tick 0.",
+   "Safe(400, 400, 0, new int[][]{ null, new int[0] }, 40, 40) returns true, because a null way and an empty way are skipped as if no letter were planned there.",
+   "Safe(400, 400, 0, new int[][]{ new int[]{700,100, 700,100, 5} }, 40, 40) returns true, because n = 5/2 = 2 pairs, the lone 5 is ignored, and dx = 300 > 40.",
+   "Safe(400, 400, -3, new int[][]{ new int[]{700,100, 700,100} }, 40, 40) returns true, because a negative tick is treated as tick 0, the letter is at (700,100), and dx = 300 > 40.",
+   "Safe(400, 400, 0, new int[][]{ new int[]{700,100, 700,100} }, 40, 40) returns true, and calling it twice with these same arguments returns true twice, because the class remembers nothing between calls."
+  ]
+ },
+ "code": "namespace LowLetters\n{\n    /// <summary>\n    /// Says whether one letter may stand at a place at a given tick.\n    /// The class keeps nothing between calls: no instance fields, no static fields,\n    /// no cache, no counters, and it never changes the ways it is given.\n    /// </summary>\n    public class SafePlace\n    {\n        /// <summary>\n        /// True when the letter at (x, y) at this tick is inside the window (S.9)\n        /// and touches no earlier way at the same tick (S.8).\n        /// </summary>\n        public bool Safe(int x, int y, int tick, int[][] ways, int w, int h)\n        {\n            // Step 1: inside the window (S.9).\n            int halfW = w / 2;\n            int halfH = h / 2;\n\n            if (x < halfW || x > 800 - halfW || y < halfH || y > 800 - halfH)\n            {\n                return false;\n            }\n\n            // Step 2: no touching (S.8), testing every way in the order given.\n            if (ways == null)\n            {\n                return true;\n            }\n\n            for (int i = 0; i < ways.Length; i++)\n            {\n                int[] way = ways[i];\n\n                if (way == null || way.Length == 0)\n                {\n                    continue;\n                }\n\n                int n = way.Length / 2;\n\n                if (n == 0)\n                {\n                    continue;\n                }\n\n                int k = tick;\n\n                if (k < 0)\n                {\n                    k = 0;\n                }\n\n                int ox;\n                int oy;\n\n                if (k < n)\n                {\n                    ox = way[2 * k];\n                    oy = way[2 * k + 1];\n                }\n                else\n                {\n                    ox = way[2 * (n - 1)];\n                    oy = way[2 * (n - 1) + 1];\n                }\n\n                long dx = Math.Abs((long)x - (long)ox);\n                long dy = Math.Abs((long)y - (long)oy);\n\n                if (dx <= w && dy <= h)\n                {\n                    return false;\n                }\n            }\n\n            return true;\n        }\n    }\n}\n",
+ "seconds": 349
+}

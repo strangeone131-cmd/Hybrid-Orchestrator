@@ -1,0 +1,47 @@
+{
+ "name": "TargetMaker",
+ "steps": [
+  {
+   "step": "order",
+   "ok": true,
+   "seconds": 99.65
+  },
+  {
+   "step": "code qwen order 1",
+   "ok": true,
+   "seconds": 8.75,
+   "why": "PASS TargetMaker (2821 checks)",
+   "code": "namespace LowLetters\n{\n    /// <summary>\n    /// Computes the four phase-2 target centres of C4.3 for a block whose middle is\n    /// exactly (400,400) and whose neighbouring boxes have exactly 10 pixels between them.\n    /// </summary>\n    public class TargetMaker\n    {\n        /// <summary>\n        /// Returns the eight numbers A x, A y, B x, B y, C x, C y, D x, D y for the given\n        /// common box width w and common box height h, in pixels.\n        /// </summary>\n        public int[] Targets(int w, int h)\n        {\n            int halfW = w / 2;\n            int halfH = h / 2;\n\n            int[] t = new int[8];\n\n            t[0] = 395 - halfW;\n            t[1] = 395 - halfH;\n            t[2] = 405 + halfW;\n            t[3] = 395 - halfH;\n            t[4] = 405 + halfW;\n            t[5] = 405 + halfH;\n            t[6] = 395 - halfW;\n            t[7] = 405 + halfH;\n\n            return t;\n        }\n    }\n}\n"
+  }
+ ],
+ "by": "qwen order",
+ "order": {
+  "rules": [
+   "R1. Class and member: in namespace LowLetters, class TargetMaker has exactly one public member, 'public int[] Targets(int w, int h)' - an ordinary instance method, not static, taking two ints: w = the common box width in pixels, h = the common box height in pixels (both even numbers, measured by C1, normally 20 to 200 inclusive).",
+   "R2. What the eight numbers are: the four phase-2 target CENTRES of C4.3, for the block whose middle is exactly (400,400) and whose neighbouring boxes have exactly 10 pixels between them. Because the gap is 10 pixels, every box centre lies 5 pixels off the middle on each axis: 400 - 5 = 395 and 400 + 5 = 405.",
+   "R3. Step 1 - halves: compute 'int halfW = w / 2;' and 'int halfH = h / 2;' with C# integer division (truncation toward zero). For even w and h these are exact; for odd values the truncation is what the formulas use, so do not round and do not use floating point anywhere.",
+   "R4. Step 2 - the array: allocate 'int[] t = new int[8];' - a NEW array on every call, length exactly 8, never null, never longer or shorter.",
+   "R5. Step 3 - the eight assignments, in this exact order and with these exact formulas: t[0] = 395 - halfW; t[1] = 395 - halfH; t[2] = 405 + halfW; t[3] = 395 - halfH; t[4] = 405 + halfW; t[5] = 405 + halfH; t[6] = 395 - halfW; t[7] = 405 + halfH.",
+   "R6. Step 4 - return t. Nothing else is computed, stored or returned.",
+   "R7. The order of the result is fixed and must never change: index 0 = A x, 1 = A y, 2 = B x, 3 = B y, 4 = C x, 5 = C y, 6 = D x, 7 = D y (the letters' original order A top left, B top right, C bottom right, D bottom left). The caller (C4) reads the array in this order.",
+   "R8. No checking of the arguments: the method does not test that w and h are even, positive, or inside 20..200; it throws no exception, clamps nothing, rounds nothing. It applies the formulas of R3 and R5 to whatever ints are passed; the caller guarantees the legal even values.",
+   "R9. Arithmetic: plain int arithmetic only. For any int w and h the eight results stay inside the int range (the largest magnitude is about 1073742229), so no overflow handling is needed.",
+   "R10. Pure and deterministic: no fields, no static variables, no randomness, no clock, no file or window access; the same (w, h) always gives the same eight numbers (C4.8). The class must not reference System.Windows.Forms or System.Drawing, so it can be run without the window.",
+   "R11. Nothing is remembered between calls: the class has no instance field and no static field; every call recomputes from its own two arguments; two calls with the same arguments return arrays with equal contents but different instances - never return a stored or shared array.",
+   "R12. Properties the result must have (they follow from R5, so add no code for them, but they must come out right): the middle of the four centres is exactly (400,400), because ((395 - halfW) + (405 + halfW)) / 2 = 400 and ((395 - halfH) + (405 + halfH)) / 2 = 400; the horizontal gap between A and B (and between D and C) is (405 + halfW) - (395 - halfW) = w + 10, i.e. 10 pixels between the boxes; the vertical gap between A and D (and between B and C) is h + 10, i.e. 10 pixels between the boxes; and for even w, h in 20..200 every centre satisfies S.9 (w/2 <= x <= 800 - w/2 and h/2 <= y <= 800 - h/2)."
+  ],
+  "edge_cases": [
+   "w = 20, h = 20 (halfW = 10, halfH = 10) returns the 8 numbers {385, 385, 415, 385, 415, 415, 385, 415}.",
+   "w = 200, h = 200 (halfW = 100, halfH = 100) returns {295, 295, 505, 295, 505, 505, 295, 505}.",
+   "w = 200, h = 20 (halfW = 100, halfH = 10) returns {295, 385, 505, 385, 505, 415, 295, 415}.",
+   "w = 20, h = 200 (halfW = 10, halfH = 100) returns {385, 295, 415, 295, 415, 505, 385, 505}.",
+   "w = 100, h = 100 (halfW = 50, halfH = 50) returns {345, 345, 455, 345, 455, 455, 345, 455}.",
+   "w = 0, h = 0 (halfW = 0, halfH = 0) returns {395, 395, 405, 395, 405, 405, 395, 405} - no exception, no check.",
+   "w = 21, h = 21 (odd; 21/2 truncates to 10) returns {385, 385, 415, 385, 415, 415, 385, 415}, the same as for w = 20, h = 20.",
+   "w = -20, h = -20 (halfW = -10, halfH = -10) returns {405, 405, 395, 405, 395, 395, 405, 395} - the formulas are applied to the negative halves without any complaint.",
+   "Calling Targets(100, 100) twice returns two different int[8] instances whose contents are both {345, 345, 455, 345, 455, 455, 345, 455} - nothing is cached between the calls."
+  ]
+ },
+ "code": "namespace LowLetters\n{\n    /// <summary>\n    /// Computes the four phase-2 target centres of C4.3 for a block whose middle is\n    /// exactly (400,400) and whose neighbouring boxes have exactly 10 pixels between them.\n    /// </summary>\n    public class TargetMaker\n    {\n        /// <summary>\n        /// Returns the eight numbers A x, A y, B x, B y, C x, C y, D x, D y for the given\n        /// common box width w and common box height h, in pixels.\n        /// </summary>\n        public int[] Targets(int w, int h)\n        {\n            int halfW = w / 2;\n            int halfH = h / 2;\n\n            int[] t = new int[8];\n\n            t[0] = 395 - halfW;\n            t[1] = 395 - halfH;\n            t[2] = 405 + halfW;\n            t[3] = 395 - halfH;\n            t[4] = 405 + halfW;\n            t[5] = 405 + halfH;\n            t[6] = 395 - halfW;\n            t[7] = 405 + halfH;\n\n            return t;\n        }\n    }\n}\n",
+ "seconds": 302
+}

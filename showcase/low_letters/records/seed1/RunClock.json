@@ -1,0 +1,51 @@
+{
+ "name": "RunClock",
+ "steps": [
+  {
+   "step": "order",
+   "ok": true,
+   "seconds": 72.39
+  },
+  {
+   "step": "code qwen order 1",
+   "ok": true,
+   "seconds": 6.29,
+   "why": "PASS RunClock (4 checks)",
+   "code": "namespace LowLetters\n{\n    public class RunClock\n    {\n        private readonly System.Windows.Forms.Timer timer;\n        private bool running;\n\n        public event EventHandler? Tick;\n\n        public RunClock()\n        {\n            timer = new System.Windows.Forms.Timer();\n            timer.Interval = 100;\n            timer.Enabled = false;\n            timer.Tick += OnTimerTick;\n            running = false;\n        }\n\n        public void Start()\n        {\n            if (running)\n            {\n                return;\n            }\n\n            running = true;\n            timer.Start();\n        }\n\n        public void Stop()\n        {\n            if (!running)\n            {\n                return;\n            }\n\n            running = false;\n            timer.Stop();\n        }\n\n        private void OnTimerTick(object? sender, EventArgs e)\n        {\n            Tick?.Invoke(this, EventArgs.Empty);\n        }\n    }\n}\n"
+  }
+ ],
+ "by": "qwen order",
+ "order": {
+  "rules": [
+   "Placement: class RunClock is declared `public class RunClock` inside `namespace LowLetters`, in its own file RunClock.cs. It is a plain class: it is not a Form, not a Control, and it owns no window of its own.",
+   "State remembered between calls — exactly two private fields, nothing else: `private readonly System.Windows.Forms.Timer timer;` and `private bool running;` (running starts as false). The class keeps NO counter of ticks, NO counter of seconds, NO elapsed-time value, NO phase value, NO letter positions.",
+   "public RunClock() — the constructor is called on the window's thread (the thread that shows the window and pumps its messages). It does, in this order: create `timer = new System.Windows.Forms.Timer();`; set `timer.Interval = 100` (100 milliseconds = 0.1 seconds); set `timer.Enabled = false`; attach the private method with `timer.Tick += OnTimerTick;`; set `running = false`. It never calls timer.Start(), so no Tick is raised before Start() is called. Because System.Windows.Forms.Timer raises its own Tick on the thread that created it, every Tick of this clock arrives on the window's thread.",
+   "public event EventHandler? Tick — declared exactly as `public event EventHandler? Tick;` (a plain field-like event, no add/remove accessors). It is raised from one place only: the private method OnTimerTick.",
+   "private void OnTimerTick(object? sender, EventArgs e) — the timer's handler. Its whole body is `Tick?.Invoke(this, EventArgs.Empty);`: the sender is this RunClock instance and the second argument is EventArgs.Empty. It does nothing else — it does not move any letter, does not count the tick, does not change `running`, does not stop the timer.",
+   "public void Start() — if `running` is already true, it returns immediately doing nothing. Otherwise it sets `running = true` and calls `timer.Start()` (which sets timer.Enabled = true) and returns. The first Tick then comes 100 ms after this call, and one further Tick every 100 ms after that, until Stop() is called. Start() never waits, never blocks, and never raises Tick itself.",
+   "public void Stop() — if `running` is false, it returns immediately doing nothing. Otherwise it sets `running = false` and calls `timer.Stop()`. No Tick is raised after this call; a Tick that is already being handled when Stop() is called is allowed to finish normally. Stop() does not dispose the timer, does not unsubscribe OnTimerTick, and does not clear the Tick subscribers, so Start() can be called again afterwards.",
+   "The clock decides nothing about the run: it never looks at letter positions, never counts how many Ticks have passed, never stops itself after 60 Ticks or after any number of seconds, and never counts the two 5-second waits — during a wait this clock simply keeps raising one Tick every 100 ms.",
+   "The interval is fixed: `timer.Interval` is set once in the constructor to 100 and no member ever changes it. The clock does not compensate for drift and does not catch up missed ticks — it raises at most one Tick per 100 ms interval.",
+   "Threading: everything happens on the window's thread. The class contains no lock, no Thread, no Task, no async method, and no timer of any kind other than System.Windows.Forms.Timer.",
+   "Public surface: exactly the four members `public RunClock()`, `public event EventHandler? Tick`, `public void Start()`, `public void Stop()`. There are no public fields, no properties, no other methods; `timer`, `running` and `OnTimerTick` are private."
+  ],
+  "edge_cases": [
+   "Start() called twice in a row with no Stop() between: the second call does nothing, so Tick still comes exactly once every 100 ms and never twice per 100 ms.",
+   "Stop() called before any Start(): nothing happens, no exception is thrown, and Tick is never raised.",
+   "Stop() called twice in a row: the second call does nothing and raises nothing.",
+   "Start() called and then Stop() called within the same 100 ms: no Tick is raised at all.",
+   "Start() called again after a Stop(): ticking restarts and the first Tick comes 100 ms after that second Start().",
+   "A tick occurs while no method is subscribed to Tick: the tick is dropped silently (Tick?.Invoke does nothing) and the timer keeps raising one Tick every 100 ms.",
+   "A subscribed Tick handler calls Stop(): that handler finishes normally, `running` becomes false, and no further Tick is raised.",
+   "A subscribed Tick handler calls Start(): nothing changes because `running` is already true, so the rate stays one Tick per 100 ms.",
+   "The same handler method subscribed to Tick twice: it is invoked twice for every single tick, back to back inside that tick.",
+   "A Tick handler that takes longer than 100 ms to return: no catch-up ticks are queued; the next Tick comes only after the handler returns and the next 100 ms interval elapses.",
+   "The constructor is called on a thread that has no message loop: the timer is created but no Tick ever arrives, because System.Windows.Forms.Timer needs its creating thread to pump messages.",
+   "Start() or Stop() is called from a thread other than the window's thread: the class performs no thread check and takes no lock, so the call is the caller's responsibility and the run only ever calls them on the window's thread.",
+   "60 ticks of phase 1 have passed and the four letters then wait 5 seconds: the clock keeps raising one Tick every 100 ms through the whole wait (50 more Ticks), because it does not count waits.",
+   "The window is closed while the clock is still running and Stop() was never called: the clock stops nothing by itself — its timer stays enabled and keeps raising Tick on the window's thread until the process ends."
+  ]
+ },
+ "code": "namespace LowLetters\n{\n    public class RunClock\n    {\n        private readonly System.Windows.Forms.Timer timer;\n        private bool running;\n\n        public event EventHandler? Tick;\n\n        public RunClock()\n        {\n            timer = new System.Windows.Forms.Timer();\n            timer.Interval = 100;\n            timer.Enabled = false;\n            timer.Tick += OnTimerTick;\n            running = false;\n        }\n\n        public void Start()\n        {\n            if (running)\n            {\n                return;\n            }\n\n            running = true;\n            timer.Start();\n        }\n\n        public void Stop()\n        {\n            if (!running)\n            {\n                return;\n            }\n\n            running = false;\n            timer.Stop();\n        }\n\n        private void OnTimerTick(object? sender, EventArgs e)\n        {\n            Tick?.Invoke(this, EventArgs.Empty);\n        }\n    }\n}\n",
+ "seconds": 306
+}

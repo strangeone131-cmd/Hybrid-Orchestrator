@@ -1,0 +1,44 @@
+{
+ "name": "LetterDrawer",
+ "steps": [
+  {
+   "step": "order",
+   "ok": true,
+   "seconds": 98.94
+  },
+  {
+   "step": "code qwen order 1",
+   "ok": true,
+   "seconds": 8.14,
+   "why": "PASS LetterDrawer (22 checks)",
+   "code": "using System;\nusing System.Drawing;\nusing System.Drawing.Drawing2D;\nusing System.Drawing.Text;\n\nnamespace LowLetters\n{\n    public class LetterDrawer\n    {\n        public void Draw(Graphics g, int[] positions, Font font, int w, int h)\n        {\n            g.FillRectangle(Brushes.Black, 0, 0, 800, 800);\n\n            StringFormat format = new StringFormat();\n            try\n            {\n                format.Alignment = StringAlignment.Center;\n                format.LineAlignment = StringAlignment.Center;\n                format.FormatFlags = StringFormatFlags.NoWrap;\n\n                string[] letters = { \"A\", \"B\", \"C\", \"D\" };\n\n                for (int i = 0; i < 4; i++)\n                {\n                    RectangleF box = new RectangleF(\n                        positions[2 * i] - w / 2,\n                        positions[2 * i + 1] - h / 2,\n                        w,\n                        h);\n\n                    g.DrawString(letters[i], font, Brushes.White, box, format);\n                }\n            }\n            finally\n            {\n                format.Dispose();\n            }\n        }\n    }\n}\n"
+  }
+ ],
+ "by": "qwen order",
+ "order": {
+  "rules": [
+   "Class shape: public class LetterDrawer in namespace LowLetters, with no fields, no properties, no static state and exactly one public member: public void Draw(Graphics g, int[] positions, Font font, int w, int h). Nothing is remembered between calls: every call computes everything from its five parameters only, so the same arguments always produce exactly the same picture.",
+   "Meaning of positions: positions is ONE int[] of exactly 8 numbers, always read in the fixed order A's x, A's y, B's x, B's y, C's x, C's y, D's x, D's y; that is positions[0],positions[1] = A's centre, positions[2],positions[3] = B's centre, positions[4],positions[5] = C's centre, positions[6],positions[7] = D's centre. Each pair is the CENTRE of that letter's box, never a corner. The method assumes the array holds 8 entries and does not check its length.",
+   "Meaning of w and h: w and h are the one common box size in pixels used for all four letters (even numbers, measured from the font, at most 200 x 200). Because both are even, w/2 and h/2 are exact integers, and the box of a letter whose centre is (cx,cy) has its top-left corner at (cx - w/2, cy - h/2) and covers w pixels across and h pixels down.",
+   "Step 1, clear the area first: g.FillRectangle(Brushes.Black, 0, 0, 800, 800). The drawing area is exactly 800 x 800 pixels, so this black fill erases every letter drawn by any earlier call anywhere in the area and leaves no trail.",
+   "Step 2, colour: all four letters are drawn in white only; use a solid white brush (Brushes.White) for the text, never any other colour for the glyphs.",
+   "Step 3, upright: draw with no transformation of g at all - do not call RotateTransform, ScaleTransform, TranslateTransform, MultiplyTransform or ResetTransform and do not assign to g.Transform; the glyphs stay upright (baseline horizontal, not rotated, not mirrored). The method also never changes g's page transform, so it must be called with the Graphics of the drawing area with no rotation or scaling applied.",
+   "Step 4, the four letters: for i = 0, 1, 2, 3 in that order draw the characters \"A\", \"B\", \"C\", \"D\" respectively, each exactly once per call, with g.DrawString(letter, font, whiteBrush, box, format), where box = new RectangleF(positions[2*i] - w/2, positions[2*i+1] - h/2, w, h) and format is a StringFormat created for this call with Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center and FormatFlags = StringFormatFlags.NoWrap, so the glyph is centred inside the w x h box. Four DrawString calls in total, in the order A, B, C, D.",
+   "The font used is exactly the font passed in: the method does not create, measure, change or dispose it (the caller owns it). Dispose the StringFormat created in step 4 in a finally block, and dispose any brush the method creates itself; never dispose g.",
+   "The method draws nothing else: no frame, no border, no other marks. It does not invalidate the window, does not start or stop timers, does not read the clock, does not close the window, and returns no value.",
+   "The method checks nothing about the positions: it does not clamp them into the window, does not test that letters are apart, and throws for no int values. Keeping every box inside the 800 x 800 drawing area and keeping every pair of letters apart is the caller's job."
+  ],
+  "edge_cases": [
+   "positions = {100,100,700,100,700,700,100,700} with w = 100 and h = 100: the call fills (0,0)-(800,800) black and then draws A centred at (100,100) in the box (50,50)-(150,150), B centred at (700,100) in (650,50)-(750,150), C centred at (700,700) in (650,650)-(750,750) and D centred at (100,700) in (50,650)-(150,750), all white and upright.",
+   "Two calls in a row with the same positions: the second call gives exactly the same picture as the first, because the black fill erases the letters drawn by the first call, so there is no trail and no darkening from overdraw.",
+   "A call with A's centre moved from (100,100) to (110,100) right after a call that had A at (100,100): only the four new positions appear and nothing of the old A remains at (100,100).",
+   "w = 200 and h = 200 (the largest allowed box) with A's centre at (100,100): A's box is exactly (0,0)-(200,200), entirely inside the drawing area, and the glyph is centred in it.",
+   "A centre partly outside the area, e.g. positions = {-50,100,700,100,700,700,100,700} with w = 100, h = 100: the method still draws A centred at (-50,100) in the box (-150,50)-(50,250) and lets the graphics clip the part outside the area; it does not clamp and does not throw.",
+   "A centre beyond the far edge, e.g. D's centre at (800,800) with w = 100, h = 100: the method draws D's box (750,750)-(850,850) and the part outside the 800 x 800 area is clipped away, with no exception.",
+   "A font whose measured glyph is smaller than the box, e.g. w = 200, h = 200 with a font whose largest letter measures 60 x 40: the glyph is drawn centred in the 200 x 200 box, not stretched and not filling it, still white and upright.",
+   "All four centres equal, e.g. positions = {400,400,400,400,400,400,400,400}: the method draws A, B, C and D one after another at (400,400), so only the last one drawn (D) is visible, and it does not check that the letters are apart."
+  ]
+ },
+ "code": "using System;\nusing System.Drawing;\nusing System.Drawing.Drawing2D;\nusing System.Drawing.Text;\n\nnamespace LowLetters\n{\n    public class LetterDrawer\n    {\n        public void Draw(Graphics g, int[] positions, Font font, int w, int h)\n        {\n            g.FillRectangle(Brushes.Black, 0, 0, 800, 800);\n\n            StringFormat format = new StringFormat();\n            try\n            {\n                format.Alignment = StringAlignment.Center;\n                format.LineAlignment = StringAlignment.Center;\n                format.FormatFlags = StringFormatFlags.NoWrap;\n\n                string[] letters = { \"A\", \"B\", \"C\", \"D\" };\n\n                for (int i = 0; i < 4; i++)\n                {\n                    RectangleF box = new RectangleF(\n                        positions[2 * i] - w / 2,\n                        positions[2 * i + 1] - h / 2,\n                        w,\n                        h);\n\n                    g.DrawString(letters[i], font, Brushes.White, box, format);\n                }\n            }\n            finally\n            {\n                format.Dispose();\n            }\n        }\n    }\n}\n",
+ "seconds": 307
+}

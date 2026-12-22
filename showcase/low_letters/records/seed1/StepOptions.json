@@ -1,0 +1,46 @@
+{
+ "name": "StepOptions",
+ "steps": [
+  {
+   "step": "order",
+   "ok": true,
+   "seconds": 104.13
+  },
+  {
+   "step": "code qwen order 1",
+   "ok": true,
+   "seconds": 14.88,
+   "why": "PASS StepOptions (214 checks)",
+   "code": "namespace LowLetters\n{\n    /// <summary>\n    /// Works out, for one letter, every place it may be after a single step (S.6 only).\n    /// </summary>\n    public class StepOptions\n    {\n        /// <summary>\n        /// Returns every place the letter at (x, y) may be at after one step towards\n        /// (goalX, goalY), as pairs x, y one after another in one new int[].\n        /// </summary>\n        public int[] From(int x, int y, int goalX, int goalY)\n        {\n            int[] xDeltas = Deltas(goalX - x);\n            int[] yDeltas = Deltas(goalY - y);\n\n            int[] result = new int[xDeltas.Length * yDeltas.Length * 2];\n\n            int index = 0;\n            for (int i = 0; i < xDeltas.Length; i++)\n            {\n                int px = x + xDeltas[i];\n                for (int j = 0; j < yDeltas.Length; j++)\n                {\n                    result[index++] = px;\n                    result[index++] = y + yDeltas[j];\n                }\n            }\n\n            return result;\n        }\n\n        private static int[] Deltas(int difference)\n        {\n            List<int> list = new List<int>(4);\n            list.Add(-10);\n            list.Add(0);\n            list.Add(10);\n\n            if (difference != 0 && difference > -10 && difference < 10)\n            {\n                list.Add(difference);\n            }\n\n            list.Sort();\n            return list.ToArray();\n        }\n    }\n}\n"
+  }
+ ],
+ "by": "qwen order",
+ "order": {
+  "rules": [
+   "R1. The class is StepOptions in namespace LowLetters. Its only public member is 'public int[] From(int x, int y, int goalX, int goalY)'. It has no public fields, no public properties, no other public methods, and no constructor that takes anything.",
+   "R2. The class remembers nothing between calls: it holds no instance fields, no static fields, no caches and no counters. Every call is worked out from its four arguments alone, so the same four arguments always give the same array, in the same order (this is what makes the run chance-free, C4.8/N4).",
+   "R3. Every call returns a NEW int[] that the caller owns and may change freely; the class never keeps or hands out a shared array.",
+   "R4. The class applies S.6 only. It does not know w, h, the window size or the other letters, so it does not test S.8 (no touching) and does not test S.9 (inside the window): it returns every place S.6 allows, even places outside the drawing area or on top of another letter. The caller (the planner of N1/N2) does the S.8 and S.9 filtering.",
+   "R5. Build the list of allowed x-deltas: always the three values -10, 0 and +10; then, if goalX - x is not 0 and its absolute value is less than 10 (that is, between 1 and 9), also add the value (goalX - x) itself, which is the landing step that puts x exactly on goalX. So the x-delta list has 3 values when goalX - x is 0 or has an absolute value of 10 or more, and 4 values when goalX - x is between -9 and 9 but not 0.",
+   "R6. Build the list of allowed y-deltas exactly as in R5, with goalY - y instead of goalX - x: always -10, 0 and +10, plus (goalY - y) when that difference is not 0 and its absolute value is less than 10; 3 values or 4 values.",
+   "R7. The two axes are decided independently: a landing step on one axis may be combined with a 10-step, a -10-step or a 0-step on the other axis (for example 5 across to land plus 10 down is one allowed step).",
+   "R8. The result is every combination of one x-delta from the R5 list with one y-delta from the R6 list: for each allowed dx and each allowed dy the pair (x + dx, y + dy) is one place the letter may be at after one step. Staying where it is (dx = 0 and dy = 0) is always one of the places, also when the letter is already exactly on its goal.",
+   "R9. No place is repeated: the x-delta list has no equal values and the y-delta list has no equal values, so all pairs are different places; each is written once.",
+   "R10. The array is filled in this fixed order: the x-deltas are taken in ascending order (-10 before 0 before any positive value, and a landing value placed between them by size), and for each x-delta the y-deltas are taken in ascending order in the same way; each pair is written as x first, then y, one after another. So the array length is 2 * (number of x-deltas) * (number of y-deltas), which is 18, 24 or 32 numbers, that is 9, 12 or 16 places.",
+   "R11. The four arguments are used as given, with no rounding, no clamping and no checking: negative values, values above 800 and goalX/goalY equal to x/y are all handled by the same rules."
+  ],
+  "edge_cases": [
+   "From(400, 400, 400, 400) - the letter already exactly on its goal - returns 18 numbers, the 9 places (390,390), (390,400), (390,410), (400,390), (400,400), (400,410), (410,390), (410,400), (410,410), in that order, so staying on the goal is included.",
+   "From(390, 400, 400, 400) - 10 pixels short across, already level with the goal down - returns 18 numbers, the 9 places (380,390), (380,400), (380,410), (400,390), (400,400), (400,410), (410,390), (410,400), (410,410), because a difference of exactly 10 needs no landing step and gives only the three deltas -10, 0, +10 on that axis.",
+   "From(395, 370, 400, 400) - 5 pixels short across and 30 short down - returns 24 numbers, the 12 places (385,360), (385,370), (385,380), (395,360), (395,370), (395,380), (400,360), (400,370), (400,380), (405,360), (405,370), (405,380), showing the landing step of 5 across combined with the 10-steps and the 0-step down.",
+   "From(391, 400, 400, 400) - 9 pixels short across, the largest landing step - returns 18 numbers, the 9 places (381,390), (381,400), (381,410), (391,390), (391,400), (391,410), (400,390), (400,400), (400,410), where the delta 9 replaces nothing and is added to -10, 0, +10.",
+   "From(399, 400, 400, 400) - 1 pixel short across, the smallest landing step - returns 18 numbers, the 9 places (389,390), (389,400), (389,410), (399,390), (399,400), (399,410), (400,390), (400,400), (400,410).",
+   "From(700, 700, 100, 100) - the letter far from its goal up and to the left - returns 18 numbers, the 9 places (690,690), (690,700), (690,710), (700,690), (700,700), (700,710), (710,690), (710,700), (710,710), all negative-direction steps being allowed.",
+   "From(0, 0, 100, 100) - the letter at the top-left corner of the drawing area - returns 18 numbers, the 9 places (-10,-10), (-10,0), (-10,10), (0,-10), (0,0), (0,10), (10,-10), (10,0), (10,10), because the class does not know the window and does not reject places outside it.",
+   "From(395, 395, 400, 400) - 5 pixels short on both axes - returns 32 numbers, the 16 places built from the x-deltas -10, 0, 5, 10 with the y-deltas -10, 0, 5, 10, the largest result the member can give.",
+   "Calling From(395, 370, 400, 400) twice gives two different arrays with the same 24 numbers in the same order, and changing the first array does not change the second, because the class remembers nothing and returns a new array each call."
+  ]
+ },
+ "code": "namespace LowLetters\n{\n    /// <summary>\n    /// Works out, for one letter, every place it may be after a single step (S.6 only).\n    /// </summary>\n    public class StepOptions\n    {\n        /// <summary>\n        /// Returns every place the letter at (x, y) may be at after one step towards\n        /// (goalX, goalY), as pairs x, y one after another in one new int[].\n        /// </summary>\n        public int[] From(int x, int y, int goalX, int goalY)\n        {\n            int[] xDeltas = Deltas(goalX - x);\n            int[] yDeltas = Deltas(goalY - y);\n\n            int[] result = new int[xDeltas.Length * yDeltas.Length * 2];\n\n            int index = 0;\n            for (int i = 0; i < xDeltas.Length; i++)\n            {\n                int px = x + xDeltas[i];\n                for (int j = 0; j < yDeltas.Length; j++)\n                {\n                    result[index++] = px;\n                    result[index++] = y + yDeltas[j];\n                }\n            }\n\n            return result;\n        }\n\n        private static int[] Deltas(int difference)\n        {\n            List<int> list = new List<int>(4);\n            list.Add(-10);\n            list.Add(0);\n            list.Add(10);\n\n            if (difference != 0 && difference > -10 && difference < 10)\n            {\n                list.Add(difference);\n            }\n\n            list.Sort();\n            return list.ToArray();\n        }\n    }\n}\n",
+ "seconds": 355
+}

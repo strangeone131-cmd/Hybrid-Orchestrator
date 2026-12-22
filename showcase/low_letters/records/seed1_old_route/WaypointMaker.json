@@ -1,0 +1,43 @@
+{
+ "name": "WaypointMaker",
+ "steps": [
+  {
+   "step": "order",
+   "ok": true,
+   "seconds": 49.74
+  },
+  {
+   "step": "code qwen order 1",
+   "ok": true,
+   "seconds": 11.01,
+   "why": "PASS WaypointMaker (1 checks)",
+   "code": "namespace LowLetters\n{\n    /// <summary>\n    /// Supplies the four D1 waypoints (the outer corner of each target's quadrant)\n    /// as pixel coordinates of the drawing area: x counted across from the left edge,\n    /// y counted down from the top edge.\n    /// </summary>\n    public class WaypointMaker\n    {\n        /// <summary>\n        /// Returns a brand new int[8] holding the D1 waypoints in the order\n        /// A's x, A's y, B's x, B's y, C's x, C's y, D's x, D's y:\n        /// A (100,100), B (700,100), C (700,700), D (100,700).\n        /// Nothing is remembered between calls; every call builds its own array.\n        /// </summary>\n        /// <returns>A new int[8] with the eight waypoint coordinates; never null.</returns>\n        public int[] Waypoints()\n        {\n            return new int[]\n            {\n                100, // A's waypoint x (top-left corner)\n                100, // A's waypoint y\n                700, // B's waypoint x (top-right corner)\n                100, // B's waypoint y\n                700, // C's waypoint x (bottom-right corner)\n                700, // C's waypoint y\n                100, // D's waypoint x (bottom-left corner)\n                700  // D's waypoint y\n            };\n        }\n    }\n}\n"
+  }
+ ],
+ "by": "qwen order",
+ "order": {
+  "rules": [
+   "Waypoints()",
+   "Signature: public int[] Waypoints(); it takes no parameters and never returns null.",
+   "The class has no fields, no properties and no static state: nothing at all is remembered between calls, and every call computes its answer from scratch.",
+   "Every call allocates a NEW int[] of length exactly 8 and fills it; the method never returns a cached or shared array, so a caller that writes into the returned array cannot change the result of any later call.",
+   "Fill the array in this exact order and with these exact values: index 0 = 100 (A's waypoint x), index 1 = 100 (A's waypoint y), index 2 = 700 (B's waypoint x), index 3 = 100 (B's waypoint y), index 4 = 700 (C's waypoint x), index 5 = 700 (C's waypoint y), index 6 = 100 (D's waypoint x), index 7 = 100 (D's waypoint y).",
+   "These eight numbers are the D1 waypoints, i.e. the outer corner of each target's quadrant: A's target lies in the top-left quadrant, so A's waypoint is the top-left corner (100,100); B's target lies in the top-right quadrant, so B's waypoint is (700,100); C's target lies in the bottom-right quadrant, so C's waypoint is (700,700); D's target lies in the bottom-left quadrant, so D's waypoint is (100,100) is NOT used - D's waypoint is the bottom-left corner (100,700).",
+   "Write the eight numbers as int literals (100, 100, 700, 100, 700, 700, 100, 700 is wrong - use 100, 100, 700, 100, 700, 700, 100, 700 only as the order above states: A(100,100), B(700,100), C(700,700), D(100,700)); do not derive them from w, h, the window size, any letter's current position, or any other class's data.",
+   "The eight numbers are pixel coordinates of the drawing area as defined in S.3 (x counted across from the left edge, y counted down from the top edge), stored as plain ints with no rounding, no scaling and no clamping.",
+   "The method uses no chance, no randomness, no clock, no I/O and throws no exception: it cannot fail, and it returns the same eight numbers on every call, for every box size and at every point of the run.",
+   "The method reads nothing and changes nothing outside the array it returns: it does not read or write any letter position and does not touch any other state."
+  ],
+  "edge_cases": [
+   "First call, before any other class has run and with no box size known yet: returns a new int[8] equal to {100, 100, 700, 100, 700, 700, 100, 100} read in the order A x, A y, B x, B y, C x, C y, D x, D y, i.e. A (100,100), B (700,100), C (700,700), D (100,700).",
+   "Second call with nothing changed in between: returns a new int[8] with the same eight numbers A (100,100), B (700,100), C (700,700), D (100,700), and that array is a different object from the first one.",
+   "Caller stores the returned array, writes 0 into index 0, and then calls Waypoints() again: the second call still returns 100 at index 0 (A's waypoint x), because each call builds its own array.",
+   "Called with box size w = 20 and h = 200 (both even, both inside 20 to 200, and unequal): the result is still exactly A (100,100), B (700,100), C (700,700), D (100,700), since the waypoints do not depend on w or h.",
+   "Called with box size w = 200 and h = 20: the result is still exactly A (100,100), B (700,100), C (700,700), D (100,700).",
+   "Called after phase 1 has left the letters at A (700,100), B (700,700), C (100,700), D (100,100): the returned eight numbers are unchanged, A (100,100), B (700,100), C (700,700), D (100,700), because these are the D1 waypoints and not the letters' current positions.",
+   "Called 1000 times in a loop: all 1000 returned arrays have length 8 and the same eight numbers A (100,100), B (700,100), C (700,700), D (100,700), so the run is identical every time."
+  ]
+ },
+ "code": "namespace LowLetters\n{\n    /// <summary>\n    /// Supplies the four D1 waypoints (the outer corner of each target's quadrant)\n    /// as pixel coordinates of the drawing area: x counted across from the left edge,\n    /// y counted down from the top edge.\n    /// </summary>\n    public class WaypointMaker\n    {\n        /// <summary>\n        /// Returns a brand new int[8] holding the D1 waypoints in the order\n        /// A's x, A's y, B's x, B's y, C's x, C's y, D's x, D's y:\n        /// A (100,100), B (700,100), C (700,700), D (100,700).\n        /// Nothing is remembered between calls; every call builds its own array.\n        /// </summary>\n        /// <returns>A new int[8] with the eight waypoint coordinates; never null.</returns>\n        public int[] Waypoints()\n        {\n            return new int[]\n            {\n                100, // A's waypoint x (top-left corner)\n                100, // A's waypoint y\n                700, // B's waypoint x (top-right corner)\n                100, // B's waypoint y\n                700, // C's waypoint x (bottom-right corner)\n                700, // C's waypoint y\n                100, // D's waypoint x (bottom-left corner)\n                700  // D's waypoint y\n            };\n        }\n    }\n}\n",
+ "seconds": 64
+}
