@@ -19,7 +19,7 @@ large AI doing the planning, it wrote all the code of a working Windows program.
 | **The result** | A working program in 17 parts. All 17 run on the small model's code; 14 were right on the first try. |
 | **The hardest puzzle** | Asked to design the letters' way round each other in one piece, the small model succeeded in 1 of 46 attempts. |
 | **The proof** | All 8,281 allowed letter sizes were checked: no two letters ever touch, and all four arrive. |
-| **Project lead's role** | Wrote the design, answered the open questions, approved the plan and every file change, caught a fault that the tests had missed, and decided when to stop. |
+| **Project lead's role** | Wrote the design, answered the open questions, approved the plan and the file changes (one overnight session ran on a go-ahead given in advance), caught a fault that the tests had missed, and decided when to stop. |
 
 ## Who did what
 
@@ -117,7 +117,8 @@ The second check tries all 8,281 letter sizes.
 
 ## How the work was controlled
 
-- Every file change was requested, approved by the project lead, backed up and logged: 180 numbered changes so far.
+- File changes are requested, approved by the project lead, backed up and logged: more than 180 numbered changes so far.
+  One overnight session ran on a go-ahead the project lead gave in advance.
 - The log refuses edits and deletions, and a chain of fingerprints shows any tampering.
 - Generated code is checked for forbidden actions, then built and tested, before it is accepted.
 - Private data (network addresses, keys, logs) stays outside this repository. The records shown here are cleaned copies.
