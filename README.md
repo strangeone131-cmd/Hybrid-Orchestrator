@@ -4,6 +4,8 @@
 plan and write a whole program by itself, under strict control. It couldn't do the whole job. With a project lead and a
 large AI doing the planning, it wrote all the code of a working Windows program.
 
+**[See the one-page demo](https://strangeone131-cmd.github.io/Hybrid-Orchestrator/showcase/low_letters/demo.html)**: who did what, what worked and what didn't.
+
 <img src="showcase/low_letters/images/letters.svg" alt="Replay of the finished program: four letters move round the window, then diagonally into the centre without touching" width="320">
 
 *A replay of the finished program's own movements, with the two 5-second waits shortened.*
@@ -105,7 +107,7 @@ The second check tries all 8,281 letter sizes.
 
 | To see | Open |
 |---|---|
-| The one-page demo | [showcase/low_letters/demo.html](showcase/low_letters/demo.html) (download it and open it in a browser; GitHub shows only its code) |
+| The one-page demo | [the live demo page](https://strangeone131-cmd.github.io/Hybrid-Orchestrator/showcase/low_letters/demo.html) |
 | The original design, as the project lead wrote it | [showcase/low_letters/design.md](showcase/low_letters/design.md) |
 | The approved plan | [showcase/low_letters/plan.md](showcase/low_letters/plan.md) |
 | The finished program | [showcase/low_letters/program](showcase/low_letters/program) |
